@@ -103,8 +103,8 @@ pub struct ScanProgress {
     pub path: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct MediaCandidate {
     pub id: String,
     pub title: String,
@@ -119,6 +119,18 @@ pub struct MediaCandidate {
     pub query: String,
     pub quality: String,
     pub bitrate: i64,
+    /// YouTube channel or uploader. MP3-site results leave this empty.
+    pub channel: Option<String>,
+    /// Canonical version markers such as `remix`, `instrumental`, `live`.
+    pub version_tags: Vec<String>,
+    /// Verified/official artist channel (YouTube only).
+    pub is_official: bool,
+    /// `matching::assess` score when expected artist/title were supplied.
+    pub match_score: Option<f64>,
+    /// Difference between the expected and candidate duration, if both known.
+    pub duration_delta_ms: Option<i64>,
+    /// `high`, `medium`, `low`, `reject` or `unknown`.
+    pub confidence: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -181,6 +193,8 @@ pub struct DownloadTask {
     pub file_name: Option<String>,
     pub expected_artist: Option<String>,
     pub expected_title: Option<String>,
+    #[serde(default)]
+    pub expected_duration_ms: Option<i64>,
     pub title: Option<String>,
     /// Desktop yt-dlp executable chosen in Settings. `None` uses the bundled
     /// sidecar. Android ignores it because the embedded library is used.

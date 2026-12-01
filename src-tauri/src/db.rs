@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS download_queue (
     file_name TEXT,
     expected_artist TEXT,
     expected_title TEXT,
+    expected_duration_ms INTEGER,
     title TEXT,
     ytdlp_path TEXT,
     status TEXT NOT NULL DEFAULT 'queued',
@@ -157,6 +158,12 @@ fn ensure_download_queue_columns(conn: &Connection) -> rusqlite::Result<()> {
 
     if !columns.iter().any(|column| column == "ytdlp_path") {
         conn.execute("ALTER TABLE download_queue ADD COLUMN ytdlp_path TEXT", [])?;
+    }
+    if !columns.iter().any(|column| column == "expected_duration_ms") {
+        conn.execute(
+            "ALTER TABLE download_queue ADD COLUMN expected_duration_ms INTEGER",
+            [],
+        )?;
     }
 
     Ok(())

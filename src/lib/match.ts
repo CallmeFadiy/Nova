@@ -114,3 +114,48 @@ export function pickBestCandidate<T extends MatchTarget>(
   }
   return best;
 }
+
+const VERSION_LABELS: Record<string, string> = {
+  remix: "Ремикс",
+  instrumental: "Минус",
+  karaoke: "Караоке",
+  cover: "Кавер",
+  live: "Live",
+  acoustic: "Акустика",
+  "sped up": "Sped up",
+  slowed: "Slowed",
+  "radio edit": "Radio edit",
+  extended: "Extended",
+  remaster: "Remaster",
+  mashup: "Mashup",
+  bootleg: "Bootleg",
+  nightcore: "Nightcore",
+  "bass boosted": "Bass boosted",
+  reverb: "Reverb",
+  "8d": "8D",
+  demo: "Demo",
+  parody: "Пародия",
+  "ai cover": "AI cover",
+  acapella: "Акапелла",
+  vip: "VIP",
+  flip: "Flip",
+};
+
+export function versionLabel(tag: string): string {
+  return VERSION_LABELS[tag] ?? tag;
+}
+
+export function confidenceLabel(value: string): string | null {
+  switch (value) {
+    case "high":
+      return "Точное совпадение";
+    case "medium":
+      return "Вероятное совпадение";
+    case "low":
+      return "Слабый матч";
+    case "reject":
+      return "Не тот трек";
+    default:
+      return null;
+  }
+}

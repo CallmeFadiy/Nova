@@ -3470,7 +3470,7 @@ p {
   text-overflow: ellipsis;
 }
 
-.media-info span {
+.media-info > span {
   display: block;
   font-size: 9.5px;
   color: var(--muted);
@@ -3486,6 +3486,38 @@ p {
   font-size: 8.5px;
   color: var(--faint);
   margin-top: 3px;
+}
+
+.match-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.match-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.match-badge.is-official,
+.match-badge.is-high {
+  border-color: rgba(201, 164, 92, 0.55);
+  color: var(--accent);
+}
+
+.match-badge.is-medium {
+  color: var(--ink);
+}
+
+.match-badge.is-low {
+  color: var(--faint);
 }
 
 .media-actions {
@@ -5522,6 +5554,105 @@ body {
 .update-error {
   border-color: #4b2421;
   color: #d8867e;
+}
+
+/* Download source review: auto-download only clear matches. */
+.review-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.review-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--line-soft);
+  background: var(--panel);
+}
+
+.review-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.review-item-head strong {
+  font-size: 12px;
+}
+
+.review-item-head span {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.review-item-head .ghost-button.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.review-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.review-candidate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.02);
+  cursor: pointer;
+}
+
+.review-candidate:hover {
+  border-color: var(--line);
+}
+
+.review-candidate.is-selected {
+  border-color: var(--accent);
+  background: rgba(201, 164, 92, 0.06);
+}
+
+.review-candidate input {
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.review-candidate-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.review-candidate-main strong {
+  display: block;
+  overflow: hidden;
+  font-size: 10.5px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-candidate-main > span {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 8.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-no-preview {
+  flex: none;
+  color: var(--faint);
+  font-size: 8px;
 }
 
 /* Compact duplicate picker for phones: choose what to keep, then confirm. */

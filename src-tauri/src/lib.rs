@@ -4,6 +4,7 @@ mod downloads;
 mod http;
 mod legacy_migration;
 mod lyrics;
+mod matching;
 mod media;
 mod models;
 mod recognition;
@@ -125,6 +126,7 @@ pub fn run() {
             commands::set_background,
             commands::clear_background,
             commands::search_media,
+            commands::search_media_scored,
             commands::resolve_playlist,
             commands::download_media,
             commands::download_direct,

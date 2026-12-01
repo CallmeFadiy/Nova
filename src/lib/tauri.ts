@@ -629,9 +629,36 @@ export const api = {
           query: `${track.artist} ${track.title}`,
           quality: "MP3",
           bitrate: 320,
+          channel: null,
+          versionTags: [],
+          isOfficial: true,
+          matchScore: 1,
+          durationDeltaMs: 0,
+          confidence: "high" as const,
         }));
     }
     return call<MediaCandidate[]>("search_media", { query, limit });
+  },
+
+  async searchMediaScored(args: {
+    query: string;
+    limit?: number;
+    expectedArtist?: string | null;
+    expectedTitle?: string | null;
+    expectedDurationMs?: number | null;
+    ytdlpPath?: string | null;
+    includeYoutube?: boolean;
+  }): Promise<MediaCandidate[]> {
+    if (!isTauri) return this.searchMedia(args.query, args.limit ?? 20);
+    return call<MediaCandidate[]>("search_media_scored", {
+      query: args.query,
+      limit: args.limit ?? 20,
+      expectedArtist: args.expectedArtist ?? null,
+      expectedTitle: args.expectedTitle ?? null,
+      expectedDurationMs: args.expectedDurationMs ?? null,
+      ytdlpPath: args.ytdlpPath ?? null,
+      includeYoutube: args.includeYoutube ?? true,
+    });
   },
 
   async resolvePlaylist(
@@ -669,6 +696,7 @@ export const api = {
     ytdlpPath?: string;
     expectedArtist?: string;
     expectedTitle?: string;
+    expectedDurationMs?: number;
   }): Promise<DownloadResult> {
     if (!isTauri) {
       await delay(1400);
@@ -686,6 +714,7 @@ export const api = {
       ytdlpPath: args.ytdlpPath ?? null,
       expectedArtist: args.expectedArtist ?? null,
       expectedTitle: args.expectedTitle ?? null,
+      expectedDurationMs: args.expectedDurationMs ?? null,
     });
   },
 
@@ -696,6 +725,7 @@ export const api = {
     fileName?: string;
     expectedArtist?: string;
     expectedTitle?: string;
+    expectedDurationMs?: number;
   }): Promise<DownloadResult> {
     if (!isTauri) {
       await delay(800);
@@ -712,6 +742,7 @@ export const api = {
       fileName: args.fileName ?? null,
       expectedArtist: args.expectedArtist ?? null,
       expectedTitle: args.expectedTitle ?? null,
+      expectedDurationMs: args.expectedDurationMs ?? null,
     });
   },
 

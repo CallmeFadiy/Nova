@@ -1,3 +1,4 @@
+use crate::matching;
 use crate::models::{
     DownloadProgress, DownloadResult, ImportPlaylist, ImportTrack, MediaCandidate,
 };
@@ -305,6 +306,244 @@ pub async fn search(query: &str, limit: usize) -> Result<Vec<MediaCandidate>, St
     Ok(results)
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct SearchExpectation<'a> {
+    pub artist: Option<&'a str>,
+    pub title: Option<&'a str>,
+    pub duration_ms: Option<i64>,
+}
+
+fn apply_assessment(candidate: &mut MediaCandidate, expected: Option<SearchExpectation<'_>>) {
+    candidate.version_tags = matching::version_tags(&candidate.title);
+    let Some(expected) = expected else {
+        candidate.confidence = "unknown".to_string();
+        return;
+    };
+    let Some(title) = expected
+        .title
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        candidate.confidence = "unknown".to_string();
+        return;
+    };
+
+    let assessment = matching::assess(
+        &matching::ExpectedTrack {
+            artist: expected.artist,
+            title,
+            duration_ms: expected.duration_ms,
+        },
+        &matching::CandidateTrack {
+            artist: Some(candidate.artist.as_str()).filter(|value| !value.trim().is_empty()),
+            title: &candidate.title,
+            channel: candidate.channel.as_deref(),
+            duration_ms: (candidate.duration_ms > 0).then_some(candidate.duration_ms),
+            verified: candidate.is_official,
+        },
+    );
+    candidate.match_score = Some(assessment.score);
+    candidate.duration_delta_ms = assessment.duration_delta_ms;
+    candidate.confidence = assessment.confidence.as_str().to_string();
+    candidate.is_official = assessment.official_channel || candidate.is_official;
+    candidate.version_tags = assessment.candidate_versions;
+}
+
+fn confidence_rank(confidence: &str) -> u8 {
+    match confidence {
+        "high" => 4,
+        "medium" => 3,
+        "low" => 2,
+        "reject" => 0,
+        _ => 1,
+    }
+}
+
+fn finalize_scored(results: &mut Vec<MediaCandidate>, has_expectation: bool, limit: usize) {
+    if has_expectation {
+        results.retain(|item| item.confidence != "reject");
+        results.sort_by(|a, b| {
+            confidence_rank(&b.confidence)
+                .cmp(&confidence_rank(&a.confidence))
+                .then_with(|| {
+                    b.match_score
+                        .unwrap_or(0.0)
+                        .partial_cmp(&a.match_score.unwrap_or(0.0))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .then_with(|| b.bitrate.cmp(&a.bitrate))
+                .then_with(|| a.source.cmp(&b.source))
+        });
+    } else {
+        results.sort_by(|a, b| {
+            b.bitrate
+                .cmp(&a.bitrate)
+                .then_with(|| a.source.cmp(&b.source))
+                .then_with(|| a.artist.cmp(&b.artist))
+                .then_with(|| a.title.cmp(&b.title))
+        });
+    }
+    results.truncate(limit);
+}
+
+/// Searches the MP3 sites and, on desktop, adds YouTube results. Provider
+/// results are scored first; YouTube is only queried when the provider set has
+/// no high-confidence match or when the caller is doing a manual search.
+#[cfg_attr(target_os = "android", allow(unused_variables))]
+pub async fn search_scored(
+    app: &AppHandle,
+    query: &str,
+    limit: usize,
+    expected: Option<SearchExpectation<'_>>,
+    ytdlp_path: Option<String>,
+    include_youtube: bool,
+) -> Result<Vec<MediaCandidate>, String> {
+    let query = query.trim();
+    if query.is_empty() {
+        return Err("Введите название или исполнителя".to_string());
+    }
+    let limit = limit.clamp(1, 30);
+
+    let mut failures = Vec::new();
+    let mut results = match search(query, limit).await {
+        Ok(items) => items,
+        Err(error) => {
+            failures.push(error);
+            Vec::new()
+        }
+    };
+
+    for candidate in &mut results {
+        apply_assessment(candidate, expected);
+    }
+    let provider_high = results.iter().any(|item| item.confidence == "high");
+
+    #[cfg(not(target_os = "android"))]
+    if include_youtube && (expected.is_none() || !provider_high) {
+        match search_youtube(app, query, limit.min(10), ytdlp_path).await {
+            Ok(mut items) => results.append(&mut items),
+            Err(error) => failures.push(format!("YouTube: {error}")),
+        }
+    }
+
+    for candidate in &mut results {
+        if candidate.confidence.is_empty() {
+            apply_assessment(candidate, expected);
+        }
+    }
+
+    finalize_scored(&mut results, expected.is_some(), limit);
+
+    if results.is_empty() {
+        let details = if failures.is_empty() {
+            String::new()
+        } else {
+            format!(" Причина: {}.", failures.join(" · "))
+        };
+        return Err(format!("Ничего не найдено.{details}"));
+    }
+    Ok(results)
+}
+
+#[cfg(not(target_os = "android"))]
+async fn search_youtube(
+    app: &AppHandle,
+    query: &str,
+    limit: usize,
+    ytdlp_path: Option<String>,
+) -> Result<Vec<MediaCandidate>, String> {
+    let target = format!("ytsearch{}:{}", limit.clamp(1, 15), query);
+    let args = vec![
+        "--flat-playlist".to_string(),
+        "--dump-single-json".to_string(),
+        "--skip-download".to_string(),
+        "--no-warnings".to_string(),
+        "--ignore-errors".to_string(),
+        target,
+    ];
+    let (stdout, _stderr) = tokio::time::timeout(
+        Duration::from_secs(30),
+        run_ytdlp(app, args, ytdlp_path),
+    )
+    .await
+    .map_err(|_| "YouTube не ответил за 30 секунд".to_string())??;
+    parse_youtube_search_json(&stdout, query)
+}
+
+fn parse_youtube_search_json(
+    stdout: &str,
+    query: &str,
+) -> Result<Vec<MediaCandidate>, String> {
+    let root: serde_json::Value = serde_json::from_str(stdout.trim())
+        .map_err(|error| format!("Не удалось разобрать результаты YouTube: {error}"))?;
+    let entries = root
+        .get("entries")
+        .and_then(serde_json::Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+    let mut items = Vec::new();
+    for entry in entries {
+        let Some(id) = entry.get("id").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let raw_title = entry
+            .get("title")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or("")
+            .trim();
+        if raw_title.is_empty() {
+            continue;
+        }
+        let channel = entry
+            .get("channel")
+            .and_then(serde_json::Value::as_str)
+            .or_else(|| entry.get("uploader").and_then(serde_json::Value::as_str))
+            .unwrap_or("");
+        let duration_ms = entry
+            .get("duration")
+            .and_then(|value| {
+                value
+                    .as_i64()
+                    .map(|seconds| seconds.saturating_mul(1000))
+                    .or_else(|| value.as_f64().map(|seconds| (seconds * 1000.0) as i64))
+            })
+            .unwrap_or(0);
+        let (artist, title) = split_media_title(raw_title, channel);
+        let webpage_url = entry
+            .get("webpage_url")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("https://www.youtube.com/watch?v={id}"));
+        let artwork_url = entry
+            .get("thumbnails")
+            .and_then(serde_json::Value::as_array)
+            .and_then(|thumbnails| thumbnails.last())
+            .and_then(|thumbnail| thumbnail.get("url"))
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string);
+        let verified = entry
+            .get("channel_is_verified")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false);
+        items.push(MediaCandidate {
+            id: format!("youtube-{id}"),
+            title,
+            artist,
+            duration_ms,
+            artwork_url,
+            source: "YouTube".to_string(),
+            webpage_url,
+            download_url: None,
+            query: query.to_string(),
+            quality: "audio".to_string(),
+            channel: (!channel.trim().is_empty()).then(|| channel.to_string()),
+            is_official: verified,
+            ..Default::default()
+        });
+    }
+    Ok(items)
+}
+
 fn media_client() -> Result<reqwest::Client, String> {
     crate::http::client_builder()
         .user_agent(BROWSER_UA)
@@ -417,6 +656,7 @@ async fn search_zaycev(
             query: format!("{artist} {title}"),
             quality: format!("{bitrate} kbps"),
             bitrate,
+            ..Default::default()
         });
     }
 
@@ -563,6 +803,7 @@ async fn search_muzofond(
             query: format!("{artist} {title}"),
             quality: "320 kbps".to_string(),
             bitrate: 320,
+            ..Default::default()
         });
     }
 
@@ -683,6 +924,7 @@ async fn search_drivemusic(
                 quality
             },
             bitrate,
+            ..Default::default()
         });
     }
 
@@ -788,6 +1030,21 @@ fn is_direct_source(url: &str) -> bool {
         || url.contains(".muzofond.fm/")
         || url.contains(".drivemusic.me/")
         || is_audio_url(url)
+}
+
+/// Catalog/playlist pages that cannot be downloaded directly. A search query
+/// is used to resolve those on desktop; concrete media pages keep their URL.
+fn is_catalog_url(url: &str) -> bool {
+    let lower = url.to_lowercase();
+    [
+        "music.yandex.",
+        "yandex.ru/",
+        "deezer.com/",
+        "spotify.com/",
+        "music.apple.com/",
+    ]
+    .iter()
+    .any(|needle| lower.contains(needle))
 }
 
 pub async fn resolve_playlist(
@@ -1451,116 +1708,178 @@ fn is_single_youtube(url: &str) -> bool {
         || lower.contains("youtube.com/live/")
 }
 
-fn normalize_match(value: &str) -> String {
-    value
-        .to_lowercase()
-        .replace('ё', "е")
-        .split(|character: char| !character.is_alphanumeric())
-        .filter(|token| !token.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-fn match_tokens(value: &str) -> HashSet<String> {
-    normalize_match(value)
-        .split(' ')
-        .filter(|token| {
-            token.chars().count() > 1
-                && !matches!(
-                    *token,
-                    "the"
-                        | "a"
-                        | "an"
-                        | "and"
-                        | "amp"
-                        | "feat"
-                        | "ft"
-                        | "prod"
-                        | "by"
-                        | "remix"
-                        | "version"
-                        | "edit"
-                        | "official"
-                        | "video"
-                        | "audio"
-                        | "lyrics"
-                        | "topic"
-                        | "music"
-                        | "me"
-                        | "of"
-                        | "to"
-                        | "in"
-                        | "on"
-                        | "for"
-                        | "with"
-                )
-        })
-        .map(str::to_string)
-        .collect()
-}
-
-fn text_match_score(expected: &str, actual: &str) -> f64 {
-    let left = normalize_match(expected);
-    let right = normalize_match(actual);
-    if left.is_empty() || right.is_empty() {
-        return 0.0;
+fn identity_from_stem(stem: &str) -> (Option<String>, String) {
+    let trimmed = stem.trim().trim_start_matches(|character: char| {
+        character.is_ascii_digit()
+            || character.is_whitespace()
+            || matches!(character, '-' | '.' | '_' | ')' | '(')
+    });
+    for separator in [" - ", " – ", " — "] {
+        if let Some((left, right)) = trimmed.split_once(separator) {
+            let left = left.trim();
+            let right = right.trim();
+            if !left.is_empty() && !right.is_empty() {
+                return (Some(left.to_string()), right.to_string());
+            }
+        }
     }
-    if left == right || left.contains(&right) || right.contains(&left) {
-        return 1.0;
-    }
-
-    let left_tokens = match_tokens(&left);
-    let right_tokens = match_tokens(&right);
-    if left_tokens.is_empty() || right_tokens.is_empty() {
-        return 0.0;
-    }
-    let common = left_tokens.intersection(&right_tokens).count();
-    common as f64 / left_tokens.len().min(right_tokens.len()) as f64
+    (None, trimmed.to_string())
 }
 
 fn verify_download(
     path: &Path,
     expected_artist: Option<&str>,
     expected_title: Option<&str>,
+    expected_duration_ms: Option<i64>,
 ) -> Result<(), String> {
-    let Some(expected_title) = expected_title.map(str::trim).filter(|value| !value.is_empty())
-    else {
-        return Ok(());
-    };
-    let Ok(tagged) = lofty::read_from_path(path) else {
-        return Ok(());
-    };
-    let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else {
-        return Ok(());
-    };
-    let actual_title = tag
-        .title()
-        .map(|value| value.trim().to_string())
+    let expected_title = expected_title
+        .map(str::trim)
         .filter(|value| !value.is_empty());
-    let Some(actual_title) = actual_title else {
-        return Ok(());
-    };
-    let actual_artist = tag
-        .artist()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
-
-    let title_score = text_match_score(expected_title, &actual_title);
-    let artist_score = expected_artist
-        .map(|artist| text_match_score(artist, actual_artist.as_deref().unwrap_or_default()))
-        .unwrap_or(0.0);
-    if title_score >= 0.55 || (artist_score >= 0.8 && title_score >= 0.3) {
+    if expected_title.is_none() && expected_duration_ms.is_none() {
         return Ok(());
     }
 
+    let tagged = lofty::read_from_path(path).ok();
+    let tag = tagged
+        .as_ref()
+        .and_then(|file| file.primary_tag().or_else(|| file.first_tag()));
+    let mut actual_title = tag
+        .and_then(|tag| tag.title())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    let mut actual_artist = tag
+        .and_then(|tag| tag.artist())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+    if actual_title.is_none() {
+        let stem = path
+            .file_stem()
+            .map(|value| value.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let (artist, title) = identity_from_stem(&stem);
+        actual_title = Some(title);
+        if actual_artist.is_none() {
+            actual_artist = artist;
+        }
+    }
+    let Some(actual_title) = actual_title else {
+        return Ok(());
+    };
+    let actual_duration_ms = tagged
+        .as_ref()
+        .map(|file| file.properties().duration().as_millis() as i64)
+        .filter(|value| *value > 0);
+
+    let mut reasons = Vec::new();
+    if let Some(expected_title) = expected_title {
+        let assessment = matching::assess(
+            &matching::ExpectedTrack {
+                artist: expected_artist,
+                title: expected_title,
+                duration_ms: expected_duration_ms,
+            },
+            &matching::CandidateTrack {
+                artist: actual_artist.as_deref(),
+                title: &actual_title,
+                channel: actual_artist.as_deref(),
+                duration_ms: actual_duration_ms,
+                verified: false,
+            },
+        );
+        if assessment.confidence == matching::Confidence::Reject {
+            if !assessment.version_ok {
+                let versions = if assessment.candidate_versions.is_empty() {
+                    "без версии".to_string()
+                } else {
+                    assessment.candidate_versions.join(", ")
+                };
+                reasons.push(format!("версия: {versions}"));
+            }
+            if !assessment.artist_ok && actual_artist.is_some() {
+                reasons.push("исполнитель не совпадает".to_string());
+            }
+            if assessment.title_score < 0.55 {
+                reasons.push("название не совпадает".to_string());
+            }
+            if assessment
+                .duration_delta_ms
+                .is_some_and(|delta| delta > 10_000)
+            {
+                reasons.push("длительность отличается больше чем на 10 секунд".to_string());
+            }
+        }
+    } else if let (Some(expected), Some(actual)) = (expected_duration_ms, actual_duration_ms) {
+        if (expected - actual).abs() > 10_000 {
+            reasons.push("длительность отличается больше чем на 10 секунд".to_string());
+        }
+    }
+
+    if reasons.is_empty() {
+        return Ok(());
+    }
     let found = match actual_artist {
         Some(artist) => format!("{artist} – {actual_title}"),
         None => actual_title,
     };
     let _ = fs::remove_file(path);
     Err(format!(
-        "Источник вернул другой трек: {found}. Файл не сохранён."
+        "Источник вернул другой трек: {found} ({}). Файл не сохранён.",
+        reasons.join(", ")
     ))
+}
+
+/// Legacy query-only tasks and catalog URLs need a concrete video. Pick the
+/// best YouTube search hit instead of blindly taking `ytsearch1`.
+#[cfg(not(target_os = "android"))]
+async fn resolve_youtube_target(
+    app: &AppHandle,
+    query: &str,
+    expected_artist: Option<&str>,
+    expected_title: Option<&str>,
+    expected_duration_ms: Option<i64>,
+    ytdlp_path: Option<String>,
+) -> Result<String, String> {
+    let items = search_youtube(app, query, 8, ytdlp_path).await?;
+    if items.is_empty() {
+        return Err("YouTube не вернул результатов".to_string());
+    }
+    let Some(expected_title) = expected_title
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+    else {
+        return Ok(items[0].webpage_url.clone());
+    };
+
+    let mut best: Option<(f64, &MediaCandidate)> = None;
+    for item in &items {
+        let assessment = matching::assess(
+            &matching::ExpectedTrack {
+                artist: expected_artist,
+                title: expected_title,
+                duration_ms: expected_duration_ms,
+            },
+            &matching::CandidateTrack {
+                artist: Some(item.artist.as_str()),
+                title: &item.title,
+                channel: item.channel.as_deref(),
+                duration_ms: (item.duration_ms > 0).then_some(item.duration_ms),
+                verified: item.is_official,
+            },
+        );
+        if assessment.confidence == matching::Confidence::Reject {
+            continue;
+        }
+        if best.map_or(true, |(score, _)| assessment.score > score) {
+            best = Some((assessment.score, item));
+        }
+    }
+
+    best.map(|(_, item)| item.webpage_url.clone())
+        .ok_or_else(|| {
+            format!(
+                "Не удалось найти точное совпадение для «{expected_title}». Выберите источник вручную."
+            )
+        })
 }
 
 #[cfg_attr(target_os = "android", allow(unreachable_code, unused_variables))]
@@ -1573,6 +1892,7 @@ pub async fn download_media(
     ytdlp_path: Option<String>,
     expected_artist: Option<String>,
     expected_title: Option<String>,
+    expected_duration_ms: Option<i64>,
     cancel: Option<Arc<AtomicBool>>,
 ) -> Result<DownloadResult, String> {
     let preferred_name = query
@@ -1590,14 +1910,33 @@ pub async fn download_media(
             preferred_name,
             expected_artist,
             expected_title,
+            expected_duration_ms,
             cancel,
         )
         .await;
     }
 
-    let target = match preferred_name.as_deref() {
-        Some(search) => format!("ytsearch1:{search}"),
-        None => url,
+    let target = if !url.trim().is_empty() && !is_catalog_url(&url) {
+        url.clone()
+    } else if let Some(search) = preferred_name.as_deref() {
+        #[cfg(not(target_os = "android"))]
+        {
+            resolve_youtube_target(
+                app,
+                search,
+                expected_artist.as_deref(),
+                expected_title.as_deref(),
+                expected_duration_ms,
+                ytdlp_path.clone(),
+            )
+            .await?
+        }
+        #[cfg(target_os = "android")]
+        {
+            format!("ytsearch1:{search}")
+        }
+    } else {
+        url.clone()
     };
 
     #[cfg(target_os = "android")]
@@ -1617,6 +1956,7 @@ pub async fn download_media(
             Path::new(&result.path),
             expected_artist.as_deref(),
             expected_title.as_deref(),
+            expected_duration_ms,
         ) {
             emit_progress(
                 app,
@@ -1674,6 +2014,7 @@ pub async fn download_media(
                 Path::new(&path),
                 expected_artist.as_deref(),
                 expected_title.as_deref(),
+                expected_duration_ms,
             ) {
                 emit_progress(
                     app,
@@ -1734,6 +2075,7 @@ pub async fn download_direct(
     file_name: Option<String>,
     expected_artist: Option<String>,
     expected_title: Option<String>,
+    expected_duration_ms: Option<i64>,
     cancel: Option<Arc<AtomicBool>>,
 ) -> Result<DownloadResult, String> {
     download_direct_impl(
@@ -1744,6 +2086,7 @@ pub async fn download_direct(
         file_name,
         expected_artist,
         expected_title,
+        expected_duration_ms,
         cancel,
     )
     .await
@@ -1760,6 +2103,7 @@ pub(crate) async fn download_direct_impl(
     file_name: Option<String>,
     expected_artist: Option<String>,
     expected_title: Option<String>,
+    expected_duration_ms: Option<i64>,
     cancel: Option<Arc<AtomicBool>>,
 ) -> Result<DownloadResult, String> {
     if !url.starts_with("http://") && !url.starts_with("https://") {
@@ -1901,12 +2245,17 @@ pub(crate) async fn download_direct_impl(
         return Err(format!("Не удалось завершить файл: {error}"));
     }
     drop(file);
+    if let Err(error) = fs::rename(&partial_path, &final_path) {
+        let _ = fs::remove_file(&partial_path);
+        return Err(format!("Не удалось сохранить файл: {error}"));
+    }
     if let Err(error) = verify_download(
-        &partial_path,
+        &final_path,
         expected_artist.as_deref(),
         expected_title.as_deref(),
+        expected_duration_ms,
     ) {
-        let _ = fs::remove_file(&partial_path);
+        let _ = fs::remove_file(&final_path);
         emit_progress_optional(
             app,
             DownloadProgress {
@@ -1919,10 +2268,6 @@ pub(crate) async fn download_direct_impl(
             },
         );
         return Err(error);
-    }
-    if let Err(error) = fs::rename(&partial_path, &final_path) {
-        let _ = fs::remove_file(&partial_path);
-        return Err(format!("Не удалось сохранить файл: {error}"));
     }
     let path_string = final_path.to_string_lossy().to_string();
     emit_progress_optional(
@@ -2180,6 +2525,34 @@ mod tests {
     }
 
     #[test]
+    fn parses_youtube_search_results() {
+        let json = r#"{
+            "entries": [{
+                "id": "abc123",
+                "title": "Artist - Song (Live)",
+                "channel": "Artist - Topic",
+                "duration": 181.4,
+                "webpage_url": "https://www.youtube.com/watch?v=abc123",
+                "thumbnails": [{"url": "https://img.example/cover.jpg"}],
+                "channel_is_verified": true
+            }]
+        }"#;
+        let items = parse_youtube_search_json(json, "Artist Song").expect("parse");
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].source, "YouTube");
+        assert_eq!(items[0].artist, "Artist");
+        assert_eq!(items[0].title, "Song (Live)");
+        assert_eq!(items[0].duration_ms, 181_400);
+        assert_eq!(items[0].match_score, None);
+        assert!(items[0].is_official);
+        assert_eq!(items[0].channel.as_deref(), Some("Artist - Topic"));
+        assert_eq!(
+            items[0].webpage_url,
+            "https://www.youtube.com/watch?v=abc123"
+        );
+    }
+
+    #[test]
     fn parses_clock_duration() {
         assert_eq!(parse_clock_ms("03:42"), 222_000);
         assert_eq!(parse_clock_ms("1:02:03"), 3_723_000);
@@ -2187,10 +2560,123 @@ mod tests {
 
     #[test]
     fn recognizes_matching_download_metadata() {
-        assert!(text_match_score("Stream", "NLO - Stream") > 0.9);
-        assert!(text_match_score("Leave It All Behind", "Leave It All Behind (Remix)") > 0.9);
-        assert!(text_match_score("MiyaGi & Andy Panda", "MiyaGi") > 0.9);
-        assert!(text_match_score("Stream", "Leave It All Behind") < 0.2);
-        assert!(text_match_score("NLO", "EBEN") < 0.2);
+        let assessment = matching::assess(
+            &matching::ExpectedTrack {
+                artist: Some("MiyaGi & Andy Panda"),
+                title: "Stream",
+                duration_ms: None,
+            },
+            &matching::CandidateTrack {
+                artist: Some("MiyaGi"),
+                title: "Stream",
+                channel: Some("MiyaGi"),
+                duration_ms: None,
+                verified: false,
+            },
+        );
+        assert_ne!(assessment.confidence, matching::Confidence::Reject);
+
+        let remix = matching::assess(
+            &matching::ExpectedTrack {
+                artist: Some("Artist"),
+                title: "Leave It All Behind",
+                duration_ms: None,
+            },
+            &matching::CandidateTrack {
+                artist: Some("Artist"),
+                title: "Leave It All Behind (Remix)",
+                channel: Some("Artist"),
+                duration_ms: None,
+                verified: false,
+            },
+        );
+        assert_eq!(remix.confidence, matching::Confidence::Reject);
+
+        let wrong_artist = matching::assess(
+            &matching::ExpectedTrack {
+                artist: Some("NLO"),
+                title: "Stream",
+                duration_ms: None,
+            },
+            &matching::CandidateTrack {
+                artist: Some("EBEN"),
+                title: "Stream",
+                channel: Some("EBEN"),
+                duration_ms: None,
+                verified: false,
+            },
+        );
+        assert_eq!(wrong_artist.confidence, matching::Confidence::Reject);
+    }
+
+    #[test]
+    fn ranks_official_track_above_remix_and_drops_rejects() {
+        let expected = SearchExpectation {
+            artist: Some("Artist"),
+            title: Some("Song"),
+            duration_ms: Some(180_000),
+        };
+        let mut candidates = vec![
+            MediaCandidate {
+                id: "remix".to_string(),
+                title: "Song (Remix)".to_string(),
+                artist: "Artist".to_string(),
+                channel: Some("Artist".to_string()),
+                duration_ms: 180_000,
+                source: "YouTube".to_string(),
+                ..Default::default()
+            },
+            MediaCandidate {
+                id: "official".to_string(),
+                title: "Song".to_string(),
+                artist: "Artist".to_string(),
+                channel: Some("Artist - Topic".to_string()),
+                duration_ms: 180_000,
+                source: "YouTube".to_string(),
+                is_official: true,
+                ..Default::default()
+            },
+            MediaCandidate {
+                id: "wrong".to_string(),
+                title: "Unrelated".to_string(),
+                artist: "Artist".to_string(),
+                channel: Some("Artist".to_string()),
+                duration_ms: 180_000,
+                source: "YouTube".to_string(),
+                ..Default::default()
+            },
+        ];
+        for candidate in &mut candidates {
+            apply_assessment(candidate, Some(expected));
+        }
+        finalize_scored(&mut candidates, true, 10);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].id, "official");
+        assert_eq!(candidates[0].confidence, "high");
+    }
+
+    #[test]
+    fn distinguishes_catalog_urls_from_media_pages() {
+        assert!(is_catalog_url("https://music.yandex.ru/album/1/track/2"));
+        assert!(is_catalog_url("https://www.deezer.com/track/1"));
+        assert!(!is_catalog_url("https://www.youtube.com/watch?v=abc"));
+        assert!(!is_catalog_url("https://zaycev.net/pages/1/2.shtml"));
+        assert!(!is_catalog_url("https://cdn.example.com/track.mp3"));
+    }
+
+    #[test]
+    fn splits_identity_from_a_downloaded_file_stem() {
+        assert_eq!(
+            identity_from_stem("01 - Artist - Song (Remix)"),
+            (
+                Some("Artist".to_string()),
+                "Song (Remix)".to_string()
+            )
+        );
+        assert_eq!(
+            identity_from_stem("Artist – Song"),
+            (Some("Artist".to_string()), "Song".to_string())
+        );
+        assert_eq!(identity_from_stem("Song"), (None, "Song".to_string()));
     }
 }

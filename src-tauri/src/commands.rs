@@ -1700,6 +1700,37 @@ pub async fn search_media(
     media::search(&query, limit.unwrap_or(20)).await
 }
 
+/// Ranked search used by the download review flow. Provider results are always
+/// checked; on desktop YouTube results are added when needed.
+#[tauri::command]
+pub async fn search_media_scored(
+    app: AppHandle,
+    query: String,
+    limit: Option<usize>,
+    expected_artist: Option<String>,
+    expected_title: Option<String>,
+    expected_duration_ms: Option<i64>,
+    ytdlp_path: Option<String>,
+    include_youtube: Option<bool>,
+) -> Result<Vec<MediaCandidate>, String> {
+    let expected = expected_title
+        .as_deref()
+        .map(|title| media::SearchExpectation {
+            artist: expected_artist.as_deref(),
+            title: Some(title),
+            duration_ms: expected_duration_ms,
+        });
+    media::search_scored(
+        &app,
+        &query,
+        limit.unwrap_or(20),
+        expected,
+        ytdlp_path,
+        include_youtube.unwrap_or(true),
+    )
+    .await
+}
+
 #[tauri::command]
 pub async fn resolve_playlist(
     app: AppHandle,
@@ -1719,6 +1750,7 @@ pub async fn download_media(
     ytdlp_path: Option<String>,
     expected_artist: Option<String>,
     expected_title: Option<String>,
+    expected_duration_ms: Option<i64>,
 ) -> Result<DownloadResult, String> {
     media::download_media(
         &app,
@@ -1729,6 +1761,7 @@ pub async fn download_media(
         ytdlp_path,
         expected_artist,
         expected_title,
+        expected_duration_ms,
         None,
     )
     .await
@@ -1743,6 +1776,7 @@ pub async fn download_direct(
     file_name: Option<String>,
     expected_artist: Option<String>,
     expected_title: Option<String>,
+    expected_duration_ms: Option<i64>,
 ) -> Result<DownloadResult, String> {
     media::download_direct(
         &app,
@@ -1752,6 +1786,7 @@ pub async fn download_direct(
         file_name,
         expected_artist,
         expected_title,
+        expected_duration_ms,
         None,
     )
     .await

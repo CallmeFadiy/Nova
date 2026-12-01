@@ -12,8 +12,11 @@ import {
 import { formatDuration, trackCountLabel } from "../lib/format";
 import { errorText } from "../lib/errors";
 import { isDirectDownloadUrl } from "../lib/download";
-import { pickBestCandidate } from "../lib/match";
 import { api, openExternal } from "../lib/tauri";
+import {
+  DownloadReviewModal,
+  type ReviewItem,
+} from "../components/DownloadReviewModal";
 import { DuplicateDownloadModal } from "../components/DuplicateDownloadModal";
 import { MobileMenuButton } from "../components/MobileMenuButton";
 import { useDownloadProgress } from "../hooks/useDownloadProgress";
@@ -26,6 +29,7 @@ import type {
   DownloadTask,
   ImportPlaylist,
   ImportTrack,
+  MediaCandidate,
   Track,
 } from "../types";
 
@@ -68,6 +72,7 @@ export function Import() {
     x: number;
     y: number;
   } | null>(null);
+  const [reviewItems, setReviewItems] = useState<ReviewItem[]>([]);
 
   useEffect(() => {
     return () => {
@@ -130,6 +135,7 @@ export function Import() {
     outputDir: downloadDir,
     expectedArtist: track.artist,
     expectedTitle: track.title,
+    expectedDurationMs: track.durationMs || null,
     title: `${track.artist} – ${track.title}`,
     ytdlpPath: ytdlpPath.trim() || null,
   });
@@ -166,36 +172,75 @@ export function Import() {
   const primaryTask = (id: string, track: ImportTrack): DownloadTask | null => {
     const target = track.downloadUrl || track.sourceUrl;
     if (!target) return null;
-    if (isDirectDownloadUrl(target)) return directTask(id, track, target);
+    if (isDirectDownloadUrl(target)) {
+      const isPreview =
+        playlist?.source === "Deezer" &&
+        Boolean(track.previewUrl) &&
+        track.downloadUrl === target;
+      return directTask(
+        id,
+        track,
+        target,
+        isPreview ? `${track.artist} - ${track.title} (preview)` : undefined,
+      );
+    }
     const isYoutube = playlist?.source === "YouTube";
     return ytdlpTask(id, track, target, isYoutube ? null : track.query);
   };
 
-  const providerTask = async (
+  const findCandidates = async (
+    track: ImportTrack,
+  ): Promise<MediaCandidate[]> => {
+    try {
+      return await api.searchMediaScored({
+        query: track.query || `${track.artist} ${track.title}`,
+        limit: 10,
+        expectedArtist: track.artist,
+        expectedTitle: track.title,
+        expectedDurationMs: track.durationMs || null,
+        ytdlpPath: ytdlpPath.trim() || null,
+        includeYoutube: true,
+      });
+    } catch {
+      return [];
+    }
+  };
+
+  const candidateTask = (
     id: string,
     track: ImportTrack,
-  ): Promise<DownloadTask | null> => {
-    try {
-      const found = await api.searchMedia(track.query, 8);
-      const candidate = pickBestCandidate(
-        {
-          artist: track.artist,
-          title: track.title,
-          durationMs: track.durationMs,
-        },
-        found,
-      );
-      if (!candidate) return null;
-      if (candidate.downloadUrl) {
-        return directTask(id, track, candidate.downloadUrl);
-      }
-      if (candidate.webpageUrl) {
-        return ytdlpTask(id, track, candidate.webpageUrl, candidate.query);
-      }
-    } catch {
-      // Fall through to the original source.
+    candidate: MediaCandidate,
+  ): DownloadTask | null => {
+    if (candidate.downloadUrl) {
+      return directTask(id, track, candidate.downloadUrl);
+    }
+    if (candidate.webpageUrl) {
+      return ytdlpTask(id, track, candidate.webpageUrl, null);
     }
     return null;
+  };
+
+  const resolveSingleTrack = async (
+    id: string,
+    track: ImportTrack,
+  ): Promise<{ task: DownloadTask | null; candidates: MediaCandidate[] }> => {
+    // YouTube playlists and direct audio links already point at the exact
+    // media; searching for them would only introduce a wrong version.
+    if (
+      (playlist?.source === "YouTube" && track.sourceUrl) ||
+      playlist?.source === "Прямая ссылка"
+    ) {
+      return { task: primaryTask(id, track), candidates: [] };
+    }
+    const candidates = await findCandidates(track);
+    const top = candidates[0];
+    if (top && top.confidence === "high") {
+      return { task: candidateTask(id, track, top), candidates };
+    }
+    if (candidates.length > 0) {
+      return { task: null, candidates };
+    }
+    return { task: primaryTask(id, track), candidates: [] };
   };
 
   /** Adds an optimistic queue row, persists the task and wires replacement. */
@@ -269,35 +314,32 @@ export function Import() {
       title: `${track.artist} – ${track.title}`,
     });
 
-    // Retry follows the 2B-1 fallback chain: provider search, then a legal
-    // preview, then the original playlist source.
-    let task = await providerTask(id, track);
-    if (!task && track.previewUrl) {
-      task = directTask(
-        id,
-        track,
-        track.previewUrl,
-        `${track.artist} - ${track.title} (preview)`,
-      );
+    const { task, candidates } = await resolveSingleTrack(id, track);
+    if (candidates.length > 0) {
+      setReviewItems([
+        {
+          key: `retry-${index}-${Date.now()}`,
+          index,
+          track,
+          candidates: candidates.slice(0, 5),
+          duplicate: existing,
+          mode,
+        },
+      ]);
+      return;
     }
-    if (!task) task = primaryTask(id, track);
-    await enqueueImportTask(index, id, track, task, existing, mode);
-  };
-
-  const queueSelectedTrack = async (
-    index: number,
-    track: ImportTrack,
-    duplicate: Track | undefined,
-    mode: ConflictMode,
-  ): Promise<boolean> => {
-    const id = `import-${session}-${index}-${Date.now()}`;
-    let task: DownloadTask | null = null;
-    // Yandex pages often need the provider search first (same as 2B-1).
-    if (playlist?.source === "Яндекс Музыка") {
-      task = await providerTask(id, track);
-    }
-    if (!task) task = primaryTask(id, track);
-    return enqueueImportTask(index, id, track, task, duplicate, mode);
+    // Fall back to a legal preview when no exact source was found.
+    const finalTask =
+      task ??
+      (track.previewUrl
+        ? directTask(
+            id,
+            track,
+            track.previewUrl,
+            `${track.artist} - ${track.title} (preview)`,
+          )
+        : null);
+    await enqueueImportTask(index, id, track, finalTask, existing, mode);
   };
 
   const duplicateMap = (): Map<number, Track> => {
@@ -339,17 +381,53 @@ export function Import() {
       }
     }
     const duplicates = duplicateMap();
+    const pendingReview: ReviewItem[] = [];
     let queued = 0;
     let skipped = 0;
 
     for (const index of [...selected].sort((a, b) => a - b)) {
       const track = playlist.tracks[index];
       if (!track) continue;
-      if (mode === "skip" && duplicates.has(index)) {
+      const duplicate = duplicates.get(index);
+      if (mode === "skip" && duplicate) {
         skipped += 1;
         continue;
       }
-      if (await queueSelectedTrack(index, track, duplicates.get(index), mode)) {
+
+      const id = `import-${session}-${index}-${Date.now()}`;
+      const { task, candidates } = await resolveSingleTrack(id, track);
+      if (task) {
+        if (await enqueueImportTask(index, id, track, task, duplicate, mode)) {
+          queued += 1;
+        } else {
+          skipped += 1;
+        }
+        continue;
+      }
+      if (candidates.length > 0) {
+        pendingReview.push({
+          key: `${session}-${index}`,
+          index,
+          track,
+          candidates: candidates.slice(0, 5),
+          duplicate,
+          mode,
+        });
+        continue;
+      }
+
+      const preview = track.previewUrl
+        ? directTask(
+            id,
+            track,
+            track.previewUrl,
+            `${track.artist} - ${track.title} (preview)`,
+          )
+        : null;
+      if (
+        preview &&
+        (await enqueueImportTask(index, id, track, preview, duplicate, mode))
+      ) {
         queued += 1;
       } else {
         skipped += 1;
@@ -357,6 +435,14 @@ export function Import() {
     }
 
     setDownloading(false);
+    if (pendingReview.length > 0) {
+      setReviewItems(pendingReview);
+      notify(
+        `Добавлено в очередь: ${queued}. Требуют проверки: ${pendingReview.length}`,
+        queued > 0 ? "success" : "info",
+      );
+      return;
+    }
     notify(
       queued > 0
         ? `Добавлено в очередь: ${queued} из ${selected.size}${
@@ -364,6 +450,47 @@ export function Import() {
           }`
         : "Ни один трек не удалось поставить в очередь",
       queued > 0 ? "success" : "error",
+    );
+  };
+
+  const applyReview = async (
+    choices: Array<{ item: ReviewItem; candidate: MediaCandidate | null }>,
+  ) => {
+    setReviewItems([]);
+    let queued = 0;
+    let skipped = 0;
+
+    for (const { item, candidate } of choices) {
+      if (!candidate || (item.mode === "skip" && item.duplicate)) {
+        skipped += 1;
+        continue;
+      }
+      const id = `import-review-${item.key}-${Date.now()}`;
+      const task = candidateTask(id, item.track, candidate);
+      if (
+        task &&
+        (await enqueueImportTask(
+          item.index,
+          id,
+          item.track,
+          task,
+          item.duplicate,
+          item.mode,
+        ))
+      ) {
+        queued += 1;
+      } else {
+        skipped += 1;
+      }
+    }
+
+    notify(
+      queued > 0
+        ? `Добавлено в очередь: ${queued}${
+            skipped > 0 ? `, пропущено ${skipped}` : ""
+          }`
+        : "Ничего не добавлено",
+      queued > 0 ? "success" : "info",
     );
   };
 
@@ -593,6 +720,13 @@ export function Import() {
             setConflictOpen(false);
             void runDownloadSelected("keep");
           }}
+        />
+
+        <DownloadReviewModal
+          open={reviewItems.length > 0}
+          items={reviewItems}
+          onCancel={() => setReviewItems([])}
+          onConfirm={(choices) => void applyReview(choices)}
         />
       </div>
     );

@@ -54,11 +54,12 @@ pub mod queue {
             r#"
             INSERT INTO download_queue (
                 id, kind, url, query, output_dir, file_name, expected_artist,
-                expected_title, title, ytdlp_path, status, percent, line, path,
-                error, order_index, created_at, updated_at, finished_at
+                expected_title, expected_duration_ms, title, ytdlp_path, status,
+                percent, line, path, error, order_index, created_at, updated_at,
+                finished_at
             ) VALUES (
-                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'queued', 0, '', NULL,
-                NULL, ?11, ?12, ?12, NULL
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 'queued', 0, '',
+                NULL, NULL, ?12, ?13, ?13, NULL
             )
             "#,
             params![
@@ -70,6 +71,7 @@ pub mod queue {
                 task.file_name,
                 task.expected_artist,
                 task.expected_title,
+                task.expected_duration_ms,
                 task.title,
                 task.ytdlp_path,
                 order_index,
@@ -187,7 +189,7 @@ pub mod queue {
         conn.query_row(
             r#"
             SELECT id, kind, url, query, output_dir, file_name, expected_artist,
-                   expected_title, title, ytdlp_path
+                   expected_title, expected_duration_ms, title, ytdlp_path
             FROM download_queue
             WHERE status = 'queued'
             ORDER BY order_index ASC, created_at ASC, rowid ASC
@@ -204,8 +206,9 @@ pub mod queue {
                     file_name: row.get(5)?,
                     expected_artist: row.get(6)?,
                     expected_title: row.get(7)?,
-                    title: row.get(8)?,
-                    ytdlp_path: row.get(9)?,
+                    expected_duration_ms: row.get(8)?,
+                    title: row.get(9)?,
+                    ytdlp_path: row.get(10)?,
                 })
             },
         )
@@ -883,6 +886,7 @@ async fn dispatch(
                 task.ytdlp_path.clone(),
                 task.expected_artist.clone(),
                 task.expected_title.clone(),
+                task.expected_duration_ms,
                 Some(cancel),
             )
             .await
@@ -896,6 +900,7 @@ async fn dispatch(
                 task.file_name.clone(),
                 task.expected_artist.clone(),
                 task.expected_title.clone(),
+                task.expected_duration_ms,
                 Some(cancel),
             )
             .await
@@ -1143,6 +1148,7 @@ mod tests {
             file_name: None,
             expected_artist: None,
             expected_title: None,
+            expected_duration_ms: None,
             title: Some(format!("title {id}")),
             ytdlp_path: None,
         }
@@ -1232,10 +1238,12 @@ mod tests {
         let conn = conn();
         let mut queued = task("a", "https://example/a.mp3");
         queued.ytdlp_path = Some("C:\\tools\\yt-dlp.exe".to_string());
+        queued.expected_duration_ms = Some(181_000);
         queue::enqueue(&conn, &queued).unwrap();
 
         let next = queue::next_queued(&conn).unwrap().unwrap();
         assert_eq!(next.ytdlp_path.as_deref(), Some("C:\\tools\\yt-dlp.exe"));
+        assert_eq!(next.expected_duration_ms, Some(181_000));
     }
 
     #[test]
@@ -1278,6 +1286,7 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert!(columns.iter().any(|column| column == "ytdlp_path"));
+        assert!(columns.iter().any(|column| column == "expected_duration_ms"));
         let rows: i64 = conn
             .query_row("SELECT COUNT(*) FROM download_queue", [], |row| row.get(0))
             .unwrap();
@@ -1674,6 +1683,7 @@ mod tests {
             None,
             None,
             None,
+            None,
             Some(token),
         ));
         assert!(result.is_err(), "cancelled download must not succeed");
@@ -1706,6 +1716,7 @@ mod tests {
             "stale-1".to_string(),
             format!("{base}/track.mp3"),
             directory.to_string_lossy().to_string(),
+            None,
             None,
             None,
             None,

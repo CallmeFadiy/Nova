@@ -21,6 +21,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { formatDuration } from "../lib/format";
 import { errorText } from "../lib/errors";
 import { isDirectDownloadUrl } from "../lib/download";
+import { confidenceLabel, versionLabel } from "../lib/match";
 import {
   api,
   openExternal,
@@ -92,7 +93,11 @@ export function Downloads() {
     setSearching(true);
     setResults([]);
     try {
-      const found = await api.searchMedia(value, 20);
+      const found = await api.searchMediaScored({
+        query: value,
+        limit: 20,
+        includeYoutube: true,
+      });
       setResults(found);
       if (found.length === 0) notify("Ничего не найдено", "info");
     } catch (error) {
@@ -218,11 +223,12 @@ export function Downloads() {
       id,
       kind: direct ? "direct" : "ytdlp",
       url,
-      query: direct ? null : candidate.query,
+      query: null,
       outputDir: downloadDir,
       fileName: direct ? `${candidate.artist} - ${candidate.title}` : null,
       expectedArtist: candidate.artist,
       expectedTitle: candidate.title,
+      expectedDurationMs: candidate.durationMs || null,
       title,
       ytdlpPath: direct ? null : ytdlpPath.trim() || null,
     };
@@ -288,6 +294,7 @@ export function Downloads() {
       fileName,
       expectedArtist: null,
       expectedTitle: null,
+      expectedDurationMs: null,
       title: target,
       ytdlpPath: kind === "ytdlp" ? ytdlpPath.trim() || null : null,
     };
@@ -451,12 +458,34 @@ export function Downloads() {
                   <strong>{candidate.title}</strong>
                   <span>
                     {candidate.artist}
-                    {candidate.album ? ` · ${candidate.album}` : ""}
+                    {candidate.channel &&
+                    candidate.channel !== candidate.artist
+                      ? ` · ${candidate.channel}`
+                      : candidate.album
+                        ? ` · ${candidate.album}`
+                        : ""}
                   </span>
                   <em>
                     {formatDuration(candidate.durationMs)} · {candidate.quality}{" "}
                     · {candidate.source}
                   </em>
+                  <div className="match-badges">
+                    {candidate.isOfficial ? (
+                      <span className="match-badge is-official">Официально</span>
+                    ) : null}
+                    {candidate.versionTags.map((tag) => (
+                      <span className="match-badge" key={tag}>
+                        {versionLabel(tag)}
+                      </span>
+                    ))}
+                    {confidenceLabel(candidate.confidence) ? (
+                      <span
+                        className={`match-badge is-${candidate.confidence}`}
+                      >
+                        {confidenceLabel(candidate.confidence)}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
                 <div className="media-actions">
                   {candidate.previewUrl ? (

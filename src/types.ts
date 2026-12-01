@@ -93,6 +93,12 @@ export interface MediaCandidate {
   query: string;
   quality: string;
   bitrate: number;
+  channel: string | null;
+  versionTags: string[];
+  isOfficial: boolean;
+  matchScore: number | null;
+  durationDeltaMs: number | null;
+  confidence: "high" | "medium" | "low" | "reject" | "unknown";
 }
 
 export interface ImportTrack {
@@ -179,6 +185,7 @@ export interface DownloadTask {
   fileName: string | null;
   expectedArtist: string | null;
   expectedTitle: string | null;
+  expectedDurationMs: number | null;
   title: string | null;
   /** Desktop yt-dlp executable; null uses the bundled sidecar. */
   ytdlpPath: string | null;
