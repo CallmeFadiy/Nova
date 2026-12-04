@@ -749,15 +749,17 @@ p {
 }
 
 .play-hero {
-  width: 46px;
-  height: 46px;
+  width: 50px;
+  height: 50px;
   border-radius: 50%;
   border: 0;
   background: var(--accent);
   color: var(--accent-ink);
   display: grid;
   place-items: center;
-  padding-left: 2px;
+  padding: 0;
+  line-height: 0;
+  flex: none;
 }
 
 .play-hero:hover {
@@ -765,7 +767,43 @@ p {
 }
 
 .play-hero svg {
-  margin-left: 1px;
+  display: block;
+  margin: 0;
+}
+
+.hero-action {
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: #b7b2a8;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  line-height: 0;
+  flex: none;
+}
+
+.hero-action:hover {
+  border-color: #3a3a42;
+  color: var(--ink);
+}
+
+.hero-action.is-active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: rgba(201, 164, 92, 0.08);
+}
+
+.hero-action svg {
+  display: block;
+  margin: 0;
+}
+
+.hero-action.hero-shuffle-button {
+  width: 42px;
+  height: 42px;
 }
 
 .home-section {
@@ -7649,26 +7687,33 @@ body {
   }
 
   .hero-actions {
-    margin-top: 5px;
+    margin-top: 7px;
     padding: 0 2px 4px;
-    gap: 4px;
+    gap: 3px;
   }
 
   .hero-actions .play-hero {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
+  }
+
+  /* The phone card keeps four evenly sized controls. */
+  .hero-actions .hero-action {
+    width: 44px;
+    height: 44px;
   }
 
   .hero-actions .ghost-button {
-    min-height: 32px;
+    min-height: 44px;
     padding: 0 7px;
     font-size: 8.5px;
   }
 
   .hero-actions .hero-shuffle-button {
-    width: 32px;
-    min-width: 32px;
-    max-width: 32px;
+    width: 44px;
+    min-width: 44px;
+    max-width: 44px;
+    height: 44px;
     padding: 0;
     font-size: 0;
     justify-content: center;

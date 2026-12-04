@@ -5,6 +5,8 @@ import {
   Pause,
   Play,
   Shuffle,
+  SkipBack,
+  SkipForward,
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { Link } from "react-router-dom";
@@ -40,6 +42,8 @@ export function Home() {
   const setContext = usePlayerStore((state) => state.setContext);
   const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
   const togglePlay = usePlayerStore((state) => state.togglePlay);
+  const next = usePlayerStore((state) => state.next);
+  const previousTrack = usePlayerStore((state) => state.previousTrack);
   const shuffle = usePlayerStore((state) => state.shuffle);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const positionMs = usePlayerStore((state) => state.positionMs);
@@ -74,13 +78,51 @@ export function Home() {
     );
   };
 
+  const stepHero = (direction: -1 | 1) => {
+    if (!hero) return;
+
+    // The hero can be a recently added track while nothing is playing. In
+    // that case start a library context from it and step to the neighbour.
+    if (!heroIsCurrent) {
+      const index = visible.findIndex((track) => track.id === hero.id);
+      const targetIndex = index < 0 ? -1 : index + direction;
+      const target = visible[targetIndex] ?? hero;
+      setContext(
+        visible.map((track) => track.id),
+        target.id,
+        "Библиотека",
+      );
+      return;
+    }
+
+    if (direction > 0) {
+      next(false);
+    } else {
+      previousTrack();
+    }
+  };
+
   const shuffleHero = () => {
     if (!hero) return;
-    if (!shuffle) toggleShuffle();
+
+    // The main-card shuffle is a mode switch with an immediate effect:
+    // enabling it starts a different random track. Turning it off keeps the
+    // current track playing.
+    if (shuffle) {
+      toggleShuffle();
+      return;
+    }
+
+    const candidates = visible.filter((track) => track.id !== hero.id);
+    const picked =
+      candidates.length > 0
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : hero;
+    toggleShuffle();
     setContext(
       visible.map((track) => track.id),
-      hero.id,
-      "Библиотека",
+      picked.id,
+      "Перемешать",
     );
   };
 
@@ -256,6 +298,14 @@ export function Home() {
 
             <div className="hero-actions">
               <button
+                className="hero-action hero-prev"
+                onClick={() => stepHero(-1)}
+                aria-label="Прошлая песня"
+                title="Прошлая песня"
+              >
+                <SkipBack size={17} fill="currentColor" />
+              </button>
+              <button
                 className="play-hero"
                 onClick={playHero}
                 aria-label={
@@ -269,18 +319,29 @@ export function Home() {
                 )}
               </button>
               <button
-                className="ghost-button hero-shuffle-button"
-                onClick={shuffleHero}
+                className="hero-action hero-next"
+                onClick={() => stepHero(1)}
+                aria-label="Следующая песня"
+                title="Следующая песня"
               >
-                <Shuffle size={14} />
-                Перемешать
+                <SkipForward size={17} fill="currentColor" />
+              </button>
+              <button
+                className={`hero-action hero-shuffle-button${
+                  shuffle ? " is-active" : ""
+                }`}
+                onClick={shuffleHero}
+                aria-label="Перемешать"
+                title="Перемешать"
+              >
+                <Shuffle size={17} />
               </button>
               <button
                 className="ghost-button hero-library-button"
                 onClick={playLibrary}
               >
                 <ListMusic size={14} />
-                Играть всю библиотеку
+                Вся библиотека
               </button>
               <Link to="/library" className="ghost-button">
                 Открыть

@@ -95,6 +95,7 @@ interface PlayerState {
   togglePlay: () => void;
   next: (auto?: boolean) => void;
   prev: () => void;
+  previousTrack: () => void;
   seek: (positionMs: number) => void;
   setVolume: (value: number) => void;
   toggleMute: () => void;
@@ -300,6 +301,25 @@ export const usePlayerStore = create<PlayerState>()(
         }
         const prevId = order[prevIndex];
         if (prevId !== undefined) get().playTrackById(prevId, true, 0);
+      },
+
+      /**
+       * The main-card previous button always switches the track; it does not
+       * restart the current one when the position is past three seconds.
+       */
+      previousTrack: () => {
+        const { order, currentId, repeat } = get();
+        if (currentId === null || order.length === 0) return;
+        const index = order.indexOf(currentId);
+        if (index > 0) {
+          get().playTrackById(order[index - 1], true, 0);
+          return;
+        }
+        if (repeat === "all" && order.length > 1) {
+          get().playTrackById(order[order.length - 1], true, 0);
+          return;
+        }
+        get().seek(0);
       },
 
       seek: (positionMs) => {
