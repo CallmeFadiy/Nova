@@ -748,6 +748,10 @@ p {
   flex-wrap: wrap;
 }
 
+.hero-actions-compact {
+  display: none;
+}
+
 .play-hero {
   width: 50px;
   height: 50px;
@@ -7690,6 +7694,21 @@ body {
     margin-top: 7px;
     padding: 0 2px 4px;
     gap: 3px;
+  }
+
+  /* The compact card's text column is narrower than four circles. Put the
+     transport on its own full-width row so all four controls stay visible. */
+  .hero-actions-inline {
+    display: none;
+  }
+
+  .hero-actions-compact {
+    display: flex;
+    grid-column: 1 / -1;
+    justify-content: center;
+    gap: 3px;
+    margin: 0;
+    padding: 2px 12px 10px;
   }
 
   .hero-actions .play-hero {

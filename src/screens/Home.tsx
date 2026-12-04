@@ -148,6 +148,63 @@ export function Home() {
     );
   };
 
+  const renderHeroActions = (compact = false) => (
+    <>
+      <button
+        className="hero-action hero-prev"
+        onClick={() => stepHero(-1)}
+        aria-label="Прошлая песня"
+        title="Прошлая песня"
+      >
+        <SkipBack size={17} fill="currentColor" />
+      </button>
+      <button
+        className="play-hero"
+        onClick={playHero}
+        aria-label={heroIsCurrent && isPlaying ? "Пауза" : "Играть"}
+      >
+        {heroIsCurrent && isPlaying ? (
+          <Pause size={18} fill="currentColor" />
+        ) : (
+          <Play size={18} fill="currentColor" />
+        )}
+      </button>
+      <button
+        className="hero-action hero-next"
+        onClick={() => stepHero(1)}
+        aria-label="Следующая песня"
+        title="Следующая песня"
+      >
+        <SkipForward size={17} fill="currentColor" />
+      </button>
+      <button
+        className={`hero-action hero-shuffle-button${
+          shuffle ? " is-active" : ""
+        }`}
+        onClick={shuffleHero}
+        aria-label="Перемешать"
+        title="Перемешать"
+      >
+        <Shuffle size={17} />
+      </button>
+      {compact ? null : (
+        <>
+          <button
+            className="ghost-button hero-library-button"
+            onClick={playLibrary}
+          >
+            <ListMusic size={14} />
+            Вся библиотека
+          </button>
+          <Link to="/library" className="ghost-button">
+            Открыть
+            <ArrowRight size={14} />
+          </Link>
+        </>
+      )}
+    </>
+  );
+
   const handleAddFolder = async () => {
     try {
       const path = await pickFolder();
@@ -296,58 +353,12 @@ export function Home() {
               </div>
             ) : null}
 
-            <div className="hero-actions">
-              <button
-                className="hero-action hero-prev"
-                onClick={() => stepHero(-1)}
-                aria-label="Прошлая песня"
-                title="Прошлая песня"
-              >
-                <SkipBack size={17} fill="currentColor" />
-              </button>
-              <button
-                className="play-hero"
-                onClick={playHero}
-                aria-label={
-                  heroIsCurrent && isPlaying ? "Пауза" : "Играть"
-                }
-              >
-                {heroIsCurrent && isPlaying ? (
-                  <Pause size={18} fill="currentColor" />
-                ) : (
-                  <Play size={18} fill="currentColor" />
-                )}
-              </button>
-              <button
-                className="hero-action hero-next"
-                onClick={() => stepHero(1)}
-                aria-label="Следующая песня"
-                title="Следующая песня"
-              >
-                <SkipForward size={17} fill="currentColor" />
-              </button>
-              <button
-                className={`hero-action hero-shuffle-button${
-                  shuffle ? " is-active" : ""
-                }`}
-                onClick={shuffleHero}
-                aria-label="Перемешать"
-                title="Перемешать"
-              >
-                <Shuffle size={17} />
-              </button>
-              <button
-                className="ghost-button hero-library-button"
-                onClick={playLibrary}
-              >
-                <ListMusic size={14} />
-                Вся библиотека
-              </button>
-              <Link to="/library" className="ghost-button">
-                Открыть
-                <ArrowRight size={14} />
-              </Link>
+            <div className="hero-actions hero-actions-inline">
+              {renderHeroActions()}
             </div>
+          </div>
+          <div className="hero-actions hero-actions-compact">
+            {renderHeroActions(true)}
           </div>
         </section>
       ) : null}
