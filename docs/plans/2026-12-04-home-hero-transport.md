@@ -40,3 +40,5 @@ centered.
     state; disabling it kept the current track;
   - next and previous changed the track (previous did not restart the current
     one).
+- Android APK installed over the existing `0.1.0` data on `21121210G`; the
+  actual phone shows all four 44 px controls in one full-width row.
