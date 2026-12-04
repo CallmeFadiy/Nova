@@ -1,7 +1,7 @@
 # Home Hero Transport
 
 **Date:** 2026-12-04
-**Variant:** 1 — classic transport row
+**Variant:** desktop — classic transport row; mobile — «Карусель очереди»
 
 ## Intent
 
@@ -12,8 +12,13 @@ centered.
 
 ## Implementation
 
-- `Home.tsx` now renders `previous`, play/pause, `next`, shuffle and the library
-  shortcut in one row on desktop and one compact row on mobile.
+- Desktop keeps the classic row: `previous`, play/pause, `next`, shuffle,
+  “Вся библиотека” and “Открыть”.
+- Mobile uses the chosen “Карусель очереди” concept: the current cover (120 px)
+  sits in the middle, the previous/next covers (58 px) peek from the sides with
+  arrows. The strip supports horizontal swipe as well as the side covers and
+  the transport buttons. Title, meta, progress and the four 44 px controls sit
+  below.
 - `previousTrack()` in the player store always switches to the previous track;
   unlike `prev()`, it does not restart the current track after three seconds.
 - If the hero card is showing a recently added track that is not current, the
@@ -21,24 +26,20 @@ centered.
   neighbour.
 - Enabling the hero shuffle immediately starts a different random visible track.
   Disabling it keeps the current track. The button shows an active gold state.
-- Mobile: all four round controls are `44×44` CSS px with
-  `display: grid; place-items: center; padding: 0` and no SVG margins. The
-  compact card’s text column is too narrow for four circles, so the controls
-  move to a full-width row under the art/text. This keeps every control visible
-  and prevents the shuffle button from wrapping under the clipped card edge.
-- Desktop: the play button stays 50 px, previous/next are 38 px and shuffle is
-  42 px.
+- On mobile, all four controls are `44×44` CSS px with
+  `display: grid; place-items: center; padding: 0` and no SVG margins.
 
 ## Verification
 
 - `npm.cmd run build:web` — passed.
 - Headless Playwright at `1440×950`, `390×844` and `360×844`:
   - desktop shows the full row including “Вся библиотека” and “Открыть”;
-  - mobile shows exactly four 44 px circles in a full-width row;
+  - mobile shows the carousel with two side covers and exactly four 44 px
+    circles below;
   - pause and shuffle icons are visually centered;
   - shuffle changed `Ван Хельсинг` to `Bride of Despair I` and showed the active
     state; disabling it kept the current track;
   - next and previous changed the track (previous did not restart the current
-    one).
-- Android APK installed over the existing `0.1.0` data on `21121210G`; the
-  actual phone shows all four 44 px controls in one full-width row.
+    one); clicking a side cover switched the track too.
+- Android APK installed over the existing `0.1.0` data on `21121210G` with the
+  carousel build.

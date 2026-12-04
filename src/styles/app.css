@@ -752,6 +752,10 @@ p {
   display: none;
 }
 
+.hero-carousel {
+  display: none;
+}
+
 .play-hero {
   width: 50px;
   height: 50px;
@@ -7748,6 +7752,130 @@ body {
 
   .hero-actions a.ghost-button {
     display: none;
+  }
+
+  /* Mobile carousel: the current cover in the middle, neighbours peeking. */
+  .home-hero {
+    display: block;
+  }
+
+  .home-hero .home-hero-art,
+  .home-hero .home-hero-body,
+  .home-hero .hero-actions-compact {
+    display: none;
+  }
+
+  .hero-carousel {
+    display: block;
+    padding: 12px 12px 10px;
+    text-align: center;
+  }
+
+  .hero-carousel-strip {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 2px 0 5px;
+    touch-action: pan-y;
+  }
+
+  .hero-carousel-chevron {
+    flex: none;
+    color: var(--faint);
+  }
+
+  .hero-carousel-side {
+    width: 58px;
+    height: 58px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    border-radius: 3px;
+    overflow: hidden;
+    opacity: 0.62;
+  }
+
+  .hero-carousel-side .cover {
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+  }
+
+  .hero-carousel-side .cover-initials {
+    font-size: 22px;
+  }
+
+  .hero-carousel-side .cover-caption {
+    display: none;
+  }
+
+  .hero-carousel-main {
+    width: 120px;
+    height: 120px;
+    flex: none;
+    border-radius: 3px;
+    overflow: hidden;
+    outline: 1px solid rgba(201, 164, 92, 0.55);
+    outline-offset: 3px;
+  }
+
+  .hero-carousel-main .cover {
+    width: 100%;
+    height: 100%;
+    border-radius: 3px;
+  }
+
+  .hero-carousel-main .cover-initials {
+    font-size: 46px;
+  }
+
+  .hero-carousel-main .cover-caption {
+    display: none;
+  }
+
+  .hero-carousel-body {
+    padding: 0 2px;
+  }
+
+  .hero-carousel-eyebrow {
+    justify-content: center;
+  }
+
+  .hero-carousel-title {
+    margin: 6px 0 2px;
+    font-size: 22px;
+    line-height: 1.05;
+    white-space: normal;
+  }
+
+  .hero-carousel .hero-artist {
+    font-size: 11px;
+  }
+
+  .hero-carousel .hero-meta {
+    display: flex;
+    justify-content: center;
+    margin-top: 6px;
+  }
+
+  .hero-carousel-seek {
+    margin: 8px 0 6px;
+    padding: 0 2px;
+  }
+
+  .hero-carousel-actions {
+    justify-content: center;
+    margin-top: 2px;
+    padding: 0;
+    gap: 6px;
+  }
+
+  .hero-carousel-caption {
+    color: var(--faint);
+    font-size: 8px;
+    margin-top: 6px;
   }
 }
 

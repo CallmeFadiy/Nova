@@ -1,5 +1,7 @@
 import {
   ArrowRight,
+  ChevronLeft,
+  ChevronRight,
   FolderPlus,
   ListMusic,
   Pause,
@@ -8,7 +10,7 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react";
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties, type TouchEvent } from "react";
 import { Link } from "react-router-dom";
 import { Cover } from "../components/Cover";
 import { MobileMenuButton } from "../components/MobileMenuButton";
@@ -44,6 +46,7 @@ export function Home() {
   const togglePlay = usePlayerStore((state) => state.togglePlay);
   const next = usePlayerStore((state) => state.next);
   const previousTrack = usePlayerStore((state) => state.previousTrack);
+  const order = usePlayerStore((state) => state.order);
   const shuffle = usePlayerStore((state) => state.shuffle);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const positionMs = usePlayerStore((state) => state.positionMs);
@@ -64,6 +67,30 @@ export function Home() {
     : hero?.durationMs || 0;
   const heroProgress =
     heroDuration > 0 ? (positionMs / heroDuration) * 100 : 0;
+  const carouselIds = hero
+    ? heroIsCurrent && order.includes(hero.id) && order.length > 0
+      ? order
+      : visible.map((track) => track.id)
+    : [];
+  const carouselIndex = hero ? carouselIds.indexOf(hero.id) : -1;
+  const carouselPrev =
+    hero && carouselIds.length > 1 && carouselIndex >= 0
+      ? tracks.find(
+          (track) =>
+            track.id ===
+            carouselIds[
+              (carouselIndex - 1 + carouselIds.length) % carouselIds.length
+            ],
+        ) ?? null
+      : null;
+  const carouselNext =
+    hero && carouselIds.length > 1 && carouselIndex >= 0
+      ? tracks.find(
+          (track) =>
+            track.id === carouselIds[(carouselIndex + 1) % carouselIds.length],
+        ) ?? null
+      : null;
+  const carouselTouchStart = useRef<number | null>(null);
 
   const playHero = () => {
     if (!hero) return;
@@ -146,6 +173,21 @@ export function Home() {
       track.id,
       "Библиотека",
     );
+  };
+
+  const handleCarouselTouchStart = (event: TouchEvent<HTMLDivElement>) => {
+    carouselTouchStart.current = event.touches[0]?.clientX ?? null;
+  };
+
+  const handleCarouselTouchEnd = (event: TouchEvent<HTMLDivElement>) => {
+    const start = carouselTouchStart.current;
+    carouselTouchStart.current = null;
+    if (start === null) return;
+    const end = event.changedTouches[0]?.clientX;
+    if (end === undefined) return;
+    const delta = end - start;
+    if (Math.abs(delta) < 40) return;
+    stepHero(delta < 0 ? 1 : -1);
   };
 
   const renderHeroActions = (compact = false) => (
@@ -359,6 +401,119 @@ export function Home() {
           </div>
           <div className="hero-actions hero-actions-compact">
             {renderHeroActions(true)}
+          </div>
+
+          <div className="hero-carousel">
+            <div
+              className="hero-carousel-strip"
+              onTouchStart={handleCarouselTouchStart}
+              onTouchEnd={handleCarouselTouchEnd}
+            >
+              {carouselPrev ? (
+                <>
+                  <ChevronLeft
+                    className="hero-carousel-chevron"
+                    size={14}
+                    aria-hidden="true"
+                  />
+                  <button
+                    type="button"
+                    className="hero-carousel-side"
+                    onClick={() => stepHero(-1)}
+                    aria-label="Прошлая песня"
+                    title="Прошлая песня"
+                  >
+                    <Cover track={carouselPrev} />
+                  </button>
+                </>
+              ) : null}
+              <div className="hero-carousel-main">
+                <Cover track={hero} />
+              </div>
+              {carouselNext ? (
+                <>
+                  <button
+                    type="button"
+                    className="hero-carousel-side"
+                    onClick={() => stepHero(1)}
+                    aria-label="Следующая песня"
+                    title="Следующая песня"
+                  >
+                    <Cover track={carouselNext} />
+                  </button>
+                  <ChevronRight
+                    className="hero-carousel-chevron"
+                    size={14}
+                    aria-hidden="true"
+                  />
+                </>
+              ) : null}
+            </div>
+
+            <div className="hero-carousel-body">
+              <span className="eyebrow hero-carousel-eyebrow">
+                {heroIsCurrent ? (
+                  <>
+                    <span
+                      className={`playing-bars${isPlaying ? "" : " is-paused"}`}
+                      aria-hidden="true"
+                    >
+                      <i />
+                      <i />
+                      <i />
+                    </span>
+                    Продолжить слушать
+                  </>
+                ) : (
+                  "Недавно добавлено"
+                )}
+              </span>
+              <h3 className="hero-carousel-title serif">{hero.title}</h3>
+              <p className="hero-artist">{hero.artist}</p>
+              <div className="hero-meta">
+                <span className="hero-meta-album">
+                  {hero.album || "Без альбома"}
+                </span>
+                <span className="hero-meta-divider" />
+                <span className="hero-chip">
+                  {formatDuration(hero.durationMs)}
+                </span>
+                <span className="hero-chip">{hero.format || "AUDIO"}</span>
+              </div>
+
+              {heroIsCurrent ? (
+                <div className="hero-progress hero-seek hero-carousel-seek">
+                  <span>{formatDuration(positionMs)}</span>
+                  <input
+                    className="range seek-range hero-seek-range"
+                    type="range"
+                    min={0}
+                    max={Math.max(1, heroDuration)}
+                    value={Math.min(positionMs, Math.max(1, heroDuration))}
+                    onChange={(event) => seek(Number(event.target.value))}
+                    onInput={(event) =>
+                      seek(Number(event.currentTarget.value))
+                    }
+                    aria-label="Перемотка трека на главной"
+                    style={
+                      {
+                        "--range-progress": `${heroProgress}%`,
+                      } as CSSProperties
+                    }
+                  />
+                  <span>{formatDuration(heroDuration)}</span>
+                </div>
+              ) : null}
+
+              <div className="hero-actions hero-carousel-actions">
+                {renderHeroActions(true)}
+              </div>
+              {carouselIds.length > 1 ? (
+                <div className="hero-carousel-caption">
+                  свайп по обложке — тоже переключение
+                </div>
+              ) : null}
+            </div>
           </div>
         </section>
       ) : null}
