@@ -2,6 +2,7 @@ use crate::matching;
 use crate::models::{
     DownloadProgress, DownloadResult, ImportPlaylist, ImportTrack, MediaCandidate,
 };
+use crate::text_encoding::repair_mojibake;
 use base64::Engine as _;
 use lofty::prelude::*;
 use regex::Regex;
@@ -25,6 +26,12 @@ fn now_secs() -> u64 {
         .duration_since(UNIX_EPOCH)
         .map(|value| value.as_secs())
         .unwrap_or(0)
+}
+
+/// Site metadata and MP3 tags are often encoded by the source. Repair it
+/// before it becomes a candidate, a filename or a verification input.
+fn repaired_text(value: &str) -> String {
+    repair_mojibake(value).unwrap_or_else(|| value.to_string())
 }
 
 fn emit_progress(app: &AppHandle, progress: DownloadProgress) {
@@ -509,6 +516,8 @@ fn parse_youtube_search_json(
             })
             .unwrap_or(0);
         let (artist, title) = split_media_title(raw_title, channel);
+        let artist = repaired_text(&artist);
+        let title = repaired_text(&title);
         let webpage_url = entry
             .get("webpage_url")
             .and_then(serde_json::Value::as_str)
@@ -599,11 +608,13 @@ async fn search_zaycev(
         if !path.starts_with("/pages/") {
             continue;
         }
-        let full_title = decode_html_entities(caps.get(2).map(|m| m.as_str()).unwrap_or_default());
+        let full_title = repaired_text(&decode_html_entities(
+            caps.get(2).map(|m| m.as_str()).unwrap_or_default(),
+        ));
         let artist_hint = artist_re
             .captures(block)
             .and_then(|caps| caps.get(2))
-            .map(|m| decode_html_entities(m.as_str()))
+            .map(|m| repaired_text(&decode_html_entities(m.as_str())))
             .unwrap_or_default();
         let (artist, mut title) = match full_title.split_once(" - ") {
             Some((left, right)) => (left.trim().to_string(), right.trim().to_string()),
@@ -731,12 +742,12 @@ async fn search_muzofond(
         let mut title = title_re
             .captures(block)
             .and_then(|caps| caps.get(1))
-            .map(|m| clean_html(m.as_str()))
+            .map(|m| repaired_text(&clean_html(m.as_str())))
             .unwrap_or_default();
         let artist = artist_re
             .captures(block)
             .and_then(|caps| caps.get(1))
-            .map(|m| clean_html(m.as_str()))
+            .map(|m| repaired_text(&clean_html(m.as_str())))
             .unwrap_or_default();
         if title.is_empty() {
             if let Some(full) = link_title_re
@@ -864,7 +875,7 @@ async fn search_drivemusic(
         let title = title_re
             .captures(block)
             .and_then(|caps| caps.get(1))
-            .map(|m| clean_html(m.as_str()))
+            .map(|m| repaired_text(&clean_html(m.as_str())))
             .unwrap_or_default();
         if title.is_empty() {
             continue;
@@ -872,7 +883,7 @@ async fn search_drivemusic(
         let artist = artist_re
             .captures(block)
             .and_then(|caps| caps.get(1))
-            .map(|m| clean_html(m.as_str()))
+            .map(|m| repaired_text(&clean_html(m.as_str())))
             .unwrap_or_default();
         let quality = quality_re
             .captures(block)
@@ -1732,9 +1743,12 @@ fn verify_download(
     expected_title: Option<&str>,
     expected_duration_ms: Option<i64>,
 ) -> Result<(), String> {
+    let expected_artist = expected_artist
+        .map(repaired_text)
+        .filter(|value| !value.trim().is_empty());
     let expected_title = expected_title
-        .map(str::trim)
-        .filter(|value| !value.is_empty());
+        .map(repaired_text)
+        .filter(|value| !value.trim().is_empty());
     if expected_title.is_none() && expected_duration_ms.is_none() {
         return Ok(());
     }
@@ -1745,11 +1759,11 @@ fn verify_download(
         .and_then(|file| file.primary_tag().or_else(|| file.first_tag()));
     let mut actual_title = tag
         .and_then(|tag| tag.title())
-        .map(|value| value.trim().to_string())
+        .map(|value| repaired_text(value.trim()))
         .filter(|value| !value.is_empty());
     let mut actual_artist = tag
         .and_then(|tag| tag.artist())
-        .map(|value| value.trim().to_string())
+        .map(|value| repaired_text(value.trim()))
         .filter(|value| !value.is_empty());
     if actual_title.is_none() {
         let stem = path
@@ -1757,9 +1771,9 @@ fn verify_download(
             .map(|value| value.to_string_lossy().to_string())
             .unwrap_or_default();
         let (artist, title) = identity_from_stem(&stem);
-        actual_title = Some(title);
+        actual_title = Some(repaired_text(&title));
         if actual_artist.is_none() {
-            actual_artist = artist;
+            actual_artist = artist.map(|value| repaired_text(&value));
         }
     }
     let Some(actual_title) = actual_title else {
@@ -1774,8 +1788,8 @@ fn verify_download(
     if let Some(expected_title) = expected_title {
         let assessment = matching::assess(
             &matching::ExpectedTrack {
-                artist: expected_artist,
-                title: expected_title,
+                artist: expected_artist.as_deref(),
+                title: &expected_title,
                 duration_ms: expected_duration_ms,
             },
             &matching::CandidateTrack {
@@ -1895,11 +1909,13 @@ pub async fn download_media(
     expected_duration_ms: Option<i64>,
     cancel: Option<Arc<AtomicBool>>,
 ) -> Result<DownloadResult, String> {
+    let expected_artist = expected_artist.map(|value| repaired_text(&value));
+    let expected_title = expected_title.map(|value| repaired_text(&value));
     let preferred_name = query
         .as_deref()
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_string);
+        .map(repaired_text);
 
     if is_direct_source(&url) {
         return download_direct(
@@ -2106,6 +2122,8 @@ pub(crate) async fn download_direct_impl(
     expected_duration_ms: Option<i64>,
     cancel: Option<Arc<AtomicBool>>,
 ) -> Result<DownloadResult, String> {
+    let expected_artist = expected_artist.map(|value| repaired_text(&value));
+    let expected_title = expected_title.map(|value| repaired_text(&value));
     if !url.starts_with("http://") && !url.starts_with("https://") {
         return Err("Ссылка должна начинаться с http:// или https://".to_string());
     }
@@ -2153,6 +2171,7 @@ pub(crate) async fn download_direct_impl(
     let extension = guess_extension(&target, &content_type);
     let base_name = file_name
         .filter(|value| !value.trim().is_empty())
+        .map(|value| repaired_text(&value))
         .unwrap_or_else(|| {
             url.rsplit('/')
                 .next()
