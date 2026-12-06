@@ -2,6 +2,9 @@
 
 **Date:** 2026-12-04
 **Variant:** desktop — classic transport row; mobile — «Карусель очереди»
+**Superseded (mobile):** 2026-12-06 — the carousel was replaced by the single
+cover and five centered controls. See
+`docs/plans/2026-12-06-home-actions-share-queue.md`.
 
 ## Intent
 

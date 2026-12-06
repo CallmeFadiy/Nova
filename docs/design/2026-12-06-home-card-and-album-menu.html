@@ -1,0 +1,938 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova — карточка, меню альбома и очередь</title>
+<style>
+  :root {
+    --bg: #0b0b0d;
+    --panel: #131316;
+    --panel-2: #151518;
+    --line: #2c2c33;
+    --line-soft: #232329;
+    --ink: #e9e3d7;
+    --muted: #8f8a80;
+    --faint: #6f6a62;
+    --accent: #c9a45c;
+    --accent-ink: #14110a;
+    --danger: #d9776e;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    padding: 42px clamp(16px, 4vw, 56px) 72px;
+    background:
+      radial-gradient(circle at 12% -4%, #17161a 0, transparent 38%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", Manrope, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: Georgia, "Playfair Display", serif; font-weight: 400; }
+  .page-head,
+  .showcase,
+  .notes {
+    max-width: 1180px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+  .eyebrow {
+    color: var(--accent);
+    font-size: 10px;
+    letter-spacing: .18em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  .page-head h1 {
+    margin: 0 0 10px;
+    font-size: clamp(28px, 3.4vw, 42px);
+    letter-spacing: -.02em;
+    line-height: 1.05;
+  }
+  .page-head p {
+    margin: 0;
+    max-width: 900px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.65;
+  }
+  .decisions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 16px;
+  }
+  .decisions span {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 4px 10px;
+    color: var(--muted);
+    font-size: 9.5px;
+    letter-spacing: .02em;
+  }
+  .decisions b { color: var(--accent); font-weight: 500; }
+
+  .showcase { margin-top: 44px; }
+  .showcase-head { margin-bottom: 16px; }
+  .showcase-head .kicker {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+  .showcase-head .num {
+    color: var(--accent);
+    font-size: 10px;
+    letter-spacing: .16em;
+  }
+  .showcase-head h2 {
+    margin: 0;
+    font-size: 23px;
+    letter-spacing: -.01em;
+  }
+  .showcase-head p {
+    margin: 5px 0 0 26px;
+    max-width: 860px;
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.6;
+  }
+
+  .split {
+    display: grid;
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+  .notes-list {
+    list-style: none;
+    margin: 0;
+    padding: 6px 0 0;
+    display: grid;
+    gap: 13px;
+  }
+  .notes-list li {
+    position: relative;
+    padding-left: 18px;
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.55;
+  }
+  .notes-list li::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 1px;
+    background: var(--accent);
+  }
+  .notes-list b { color: var(--ink); font-weight: 500; }
+
+  /* ---------- phone ---------- */
+  .phone {
+    position: relative;
+    width: 360px;
+    max-width: 100%;
+    background: #0d0d10;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 12px 12px 16px;
+    box-shadow: 0 26px 60px rgba(0, 0, 0, .45);
+    overflow: hidden;
+  }
+  .phone-status {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 4px 10px;
+    color: var(--faint);
+    font-size: 9px;
+  }
+  .phone-status b { color: var(--muted); font-weight: 500; }
+  .phone-status .dots { letter-spacing: .14em; font-size: 7px; }
+
+  .card {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line-soft);
+    padding: 16px 15px 14px;
+    overflow: hidden;
+  }
+  .card::before {
+    content: "";
+    position: absolute;
+    inset: 8px;
+    border: 1px solid rgba(201, 164, 92, .13);
+    pointer-events: none;
+  }
+  .cover {
+    position: relative;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 3px;
+    background:
+      linear-gradient(135deg, rgba(201, 164, 92, .16), transparent 55%),
+      linear-gradient(155deg, #2a1e21, #101013 72%);
+  }
+  .cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, rgba(0, 0, 0, .22), transparent 55%);
+  }
+  .cover .mono {
+    font-family: Georgia, serif;
+    color: rgba(233, 227, 215, .9);
+    letter-spacing: -.05em;
+    line-height: 1;
+  }
+  .cover .cap {
+    position: absolute;
+    left: 9%;
+    bottom: 7%;
+    color: rgba(233, 227, 215, .5);
+    font-size: 8px;
+    z-index: 1;
+  }
+
+  .hero-new { text-align: center; }
+  .hero-cover {
+    width: 150px;
+    height: 150px;
+    margin: 2px auto 0;
+    outline: 1px solid rgba(201, 164, 92, .55);
+    outline-offset: 3px;
+  }
+  .hero-cover .mono { font-size: 58px; }
+  .topline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 11px;
+    color: var(--accent);
+    font-size: 8px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+  }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 8px; }
+  .bars i { display: block; width: 2px; background: var(--accent); }
+  .bars i:nth-child(1) { height: 4px; }
+  .bars i:nth-child(2) { height: 8px; }
+  .bars i:nth-child(3) { height: 6px; }
+  .hero-title {
+    margin: 6px 0 2px;
+    font-size: 22px;
+    line-height: 1.05;
+    white-space: normal;
+  }
+  .hero-artist { margin: 0; font-size: 11.5px; }
+  .hero-meta {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: 8.5px;
+  }
+  .hero-meta .divider { width: 1px; height: 8px; background: var(--line); }
+  .chip { border: 1px solid var(--line); padding: 1px 4px; font-size: 7.5px; }
+  .seek { display: flex; align-items: center; gap: 6px; margin: 10px 4px 0; color: var(--faint); font-size: 7.5px; }
+  .seek-track { position: relative; flex: 1; height: 2px; background: #2a2a30; }
+  .seek-track i { display: block; width: 33%; height: 100%; background: var(--accent); }
+  .seek-track b {
+    position: absolute;
+    left: 33%;
+    top: 50%;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--accent);
+    transform: translate(-50%, -50%);
+  }
+  .controls5 {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    margin-top: 12px;
+  }
+  .round {
+    position: relative;
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 50%;
+    background: transparent;
+    color: #b7b2a8;
+    line-height: 0;
+  }
+  .round svg { display: block; width: 17px; height: 17px; }
+  .round.play {
+    width: 52px;
+    height: 52px;
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--accent-ink);
+  }
+  .round.play svg { width: 19px; height: 19px; }
+  .round.is-on {
+    border-color: rgba(201, 164, 92, .65);
+    background: rgba(201, 164, 92, .08);
+    color: var(--accent);
+  }
+  .round .badge {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    min-width: 17px;
+    height: 17px;
+    padding: 0 4px;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--panel);
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font-size: 8px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  /* ---------- desktop album menu ---------- */
+  .stage {
+    background: #0c0c0f;
+    border: 1px solid var(--line-soft);
+    border-radius: 6px;
+    overflow-x: auto;
+  }
+  .stage-inner {
+    position: relative;
+    min-width: 860px;
+    min-height: 480px;
+    padding: 18px;
+  }
+  .stage-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 10px;
+  }
+  .stage-top strong { color: var(--ink); font-size: 18px; }
+  .album-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 128px);
+    gap: 14px;
+    width: max-content;
+    margin-top: 16px;
+  }
+  .album-card { width: 128px; }
+  .album-card.is-target { outline: 1px solid rgba(201, 164, 92, .5); outline-offset: 4px; }
+  .album-thumb {
+    display: grid;
+    place-items: center;
+    width: 128px;
+    height: 128px;
+    border-radius: 2px;
+    font-family: Georgia, serif;
+    font-size: 40px;
+  }
+  .album-card strong {
+    display: block;
+    margin-top: 6px;
+    font-size: 10.5px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .album-card span {
+    display: block;
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: 8.5px;
+  }
+  .context-menu {
+    position: absolute;
+    left: 232px;
+    top: 96px;
+    z-index: 5;
+    width: 300px;
+    padding: 6px;
+    border: 1px solid #34343c;
+    border-radius: 6px;
+    background: var(--panel-2);
+    box-shadow: 0 26px 70px rgba(0, 0, 0, .6);
+  }
+  .menu-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 7px 8px 9px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .menu-head .cover { width: 40px; height: 40px; flex: none; }
+  .menu-head .cover .mono { font-size: 17px; }
+  .menu-head strong { display: block; font-size: 12px; font-weight: 500; }
+  .menu-head span { display: block; margin-top: 2px; color: var(--muted); font-size: 9.5px; }
+  .menu-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 36px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: #c4bfb4;
+    font: inherit;
+    font-size: 12px;
+    text-align: left;
+  }
+  .menu-row svg { flex: none; width: 16px; height: 16px; color: var(--muted); }
+  .menu-row .tail { margin-left: auto; color: var(--faint); font-size: 10px; }
+  .menu-sep { height: 1px; margin: 5px 7px; background: var(--line-soft); }
+  .menu-row.danger { color: var(--danger); }
+  .menu-row.danger svg { color: var(--danger); }
+  .submenu {
+    position: absolute;
+    left: calc(100% + 8px);
+    top: 222px;
+    z-index: 6;
+    width: 232px;
+    padding: 6px;
+    border: 1px solid #34343c;
+    border-radius: 6px;
+    background: var(--panel-2);
+    box-shadow: 0 20px 55px rgba(0, 0, 0, .55);
+  }
+  .submenu-label {
+    padding: 5px 9px 6px;
+    color: var(--faint);
+    font-size: 8px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+  .submenu .menu-row { min-height: 34px; font-size: 11px; }
+  .submenu-note {
+    margin-top: 4px;
+    padding: 7px 9px 4px;
+    border-top: 1px solid var(--line-soft);
+    color: var(--faint);
+    font-size: 8.5px;
+    line-height: 1.55;
+  }
+
+  /* ---------- sheets ---------- */
+  .phone-caption {
+    margin-top: 9px;
+    color: var(--faint);
+    font-size: 10px;
+    text-align: center;
+  }
+  .sheet-phone {
+    width: 100%;
+    height: 580px;
+    padding: 0;
+  }
+  .sheet-bg {
+    padding: 16px 14px;
+    opacity: .5;
+  }
+  .sheet-bg-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 9px;
+  }
+  .sheet-bg-top strong { color: var(--ink); font-size: 16px; }
+  .mini-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin-top: 12px;
+  }
+  .mini-thumb {
+    display: grid;
+    place-items: center;
+    aspect-ratio: 1;
+    border-radius: 2px;
+    font-family: Georgia, serif;
+    font-size: 26px;
+  }
+  .mini-grid strong {
+    display: block;
+    margin-top: 5px;
+    font-size: 9px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mini-grid span { display: block; margin-top: 1px; color: var(--muted); font-size: 7.5px; }
+  .sheet-backdrop {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(0, 0, 0, .15), rgba(0, 0, 0, .74));
+    z-index: 1;
+  }
+  .queue-bg { text-align: center; }
+  .queue-bg-cover { width: 120px; height: 120px; margin: 14px auto 0; }
+  .queue-bg-cover .mono { font-size: 46px; }
+  .queue-bg-title { margin-top: 10px; font-size: 18px; }
+  .queue-bg-artist { margin-top: 2px; color: var(--muted); font-size: 10px; }
+  .sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    padding: 8px 14px 14px;
+    border-top: 1px solid #34343c;
+    border-radius: 16px 16px 0 0;
+    background: var(--panel-2);
+    box-shadow: 0 -20px 60px rgba(0, 0, 0, .55);
+  }
+  .grabber {
+    width: 36px;
+    height: 3px;
+    margin: 0 auto 10px;
+    border-radius: 999px;
+    background: #3b3b44;
+  }
+  .sheet-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 2px 10px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .sheet-head .cover { width: 48px; height: 48px; flex: none; }
+  .sheet-head .cover .mono { font-size: 21px; }
+  .sheet-head strong { display: block; font-size: 13px; font-weight: 500; }
+  .sheet-head span { display: block; margin-top: 2px; color: var(--muted); font-size: 9.5px; }
+  .sheet-row {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 46px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: #c4bfb4;
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+  }
+  .sheet-row svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+  .sheet-row .tail { margin-left: auto; color: var(--faint); font-size: 9px; }
+  .sheet-row.danger { color: var(--danger); }
+  .sheet-row.danger svg { color: var(--danger); }
+  .sheet-note {
+    margin-top: 4px;
+    padding-top: 7px;
+    border-top: 1px solid var(--line-soft);
+    color: var(--faint);
+    font-size: 8.5px;
+    text-align: center;
+  }
+
+  /* queue sheet */
+  .queue-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 0 2px 8px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .queue-head h3 { margin: 0; font-size: 22px; }
+  .queue-head span { color: var(--muted); font-size: 9px; }
+  .queue-head .close { margin-left: auto; color: var(--muted); font-size: 17px; line-height: 1; }
+  .shuffle-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 9px 0 1px;
+    padding: 5px 9px;
+    border: 1px solid rgba(201, 164, 92, .42);
+    border-radius: 999px;
+    background: rgba(201, 164, 92, .08);
+    color: var(--accent);
+    font: inherit;
+    font-size: 9.5px;
+  }
+  .shuffle-chip svg { width: 12px; height: 12px; }
+  .shuffle-chip .x { color: var(--faint); font-size: 10px; margin-left: 1px; }
+  .now-row {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 2px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .now-row .cover { width: 43px; height: 43px; flex: none; }
+  .now-row .cover .mono { font-size: 19px; }
+  .now-row strong { display: block; font-size: 10.5px; font-weight: 500; }
+  .now-row span { display: block; margin-top: 2px; color: var(--muted); font-size: 8px; }
+  .now-row .bars { height: 11px; margin-left: auto; }
+  .queue-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 2px;
+    border-bottom: 1px solid rgba(35, 35, 41, .7);
+  }
+  .queue-item .num { width: 14px; text-align: right; color: var(--faint); font-size: 8.5px; }
+  .queue-item .cover { width: 32px; height: 32px; flex: none; }
+  .queue-item .cover .mono { font-size: 13px; }
+  .queue-item .info { min-width: 0; }
+  .queue-item strong {
+    display: block;
+    color: #c4bfb4;
+    font-size: 9.5px;
+    font-weight: 400;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .queue-item span { display: block; margin-top: 1px; color: var(--faint); font-size: 7.5px; }
+  .queue-item .grip { margin-left: auto; color: var(--faint); }
+  .queue-item .grip svg { width: 14px; height: 14px; display: block; }
+  .queue-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-top: 10px;
+  }
+  .queue-foot button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 9px;
+  }
+  .queue-foot button svg { width: 13px; height: 13px; }
+
+  /* ---------- confirm ---------- */
+  .confirm-dialog {
+    width: 480px;
+    max-width: 100%;
+    padding: 22px;
+    border: 1px solid #34343c;
+    border-radius: 6px;
+    background: var(--panel-2);
+    box-shadow: 0 26px 70px rgba(0, 0, 0, .5);
+  }
+  .confirm-dialog h3 { margin: 0 0 9px; font-size: 24px; }
+  .confirm-dialog p { margin: 0 0 18px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+  .confirm-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .confirm-actions button {
+    min-height: 36px;
+    padding: 0 14px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 10px;
+  }
+  .confirm-actions .danger {
+    border-color: rgba(217, 119, 110, .55);
+    background: rgba(217, 119, 110, .06);
+    color: var(--danger);
+  }
+  .confirm-extra {
+    margin-top: 14px;
+    color: var(--faint);
+    font-size: 10px;
+    line-height: 1.55;
+  }
+
+  .notes {
+    margin-top: 46px;
+    padding: 17px 19px;
+    border: 1px solid var(--line-soft);
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 11.5px;
+    line-height: 1.7;
+  }
+  .notes b { color: var(--ink); font-weight: 500; }
+  .notes .title {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--accent);
+    font-size: 9px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+  }
+
+  @media (max-width: 900px) {
+    .split { grid-template-columns: 1fr; gap: 22px; }
+    .notes-list { padding-top: 0; }
+  }
+  @media (max-width: 760px) {
+    body { padding: 24px 14px 48px; }
+    .showcase { margin-top: 34px; }
+    .showcase-head p { margin-left: 0; }
+    .stage-inner { min-width: 860px; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 20 9 12l10-8v16Z" fill="currentColor"/><path d="M5 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m5 4 10 8L5 20V4Z" fill="currentColor"/><path d="M19 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5" width="3.4" height="14" rx="1" fill="currentColor"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c4.5 0 6.5 10 11 10H21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m18 14 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 17h3.5c1.6 0 2.9-1.3 4.1-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13.6 9.2C14.6 8 15.5 7 17 7h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m18 4 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h9M4 10h9M4 14h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 5v10.2a3 3 0 1 1-2-2.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-addqueue" viewBox="0 0 24 24"><path d="M4 6h9M4 10h9M4 14h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 6v8M13 10h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-merge" viewBox="0 0 24 24"><path d="M7 4v4a4 4 0 0 0 4 4h6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m14 9 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 20v-4a4 4 0 0 1 4-4h2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="m4 16-.7 3.7L7 19l11-11-3-3L4 16Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m13 7 3 3" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M7 7l1 13h8l1-13M10 11v5M14 11v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 24 24"><circle cx="9" cy="7" r="1.3" fill="currentColor"/><circle cx="15" cy="7" r="1.3" fill="currentColor"/><circle cx="9" cy="12" r="1.3" fill="currentColor"/><circle cx="15" cy="12" r="1.3" fill="currentColor"/><circle cx="9" cy="17" r="1.3" fill="currentColor"/><circle cx="15" cy="17" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<header class="page-head">
+  <div class="eyebrow">Nova · макет · 06.12.2026</div>
+  <h1 class="serif">Карточка, меню альбома и очередь</h1>
+  <p>
+    Пять кнопок на мобильной карточке с play по центру, без боковых обложек и свайпа.
+    ПКМ по альбому открывает компактное меню, long-press на телефоне — шторку с тем же набором.
+    Удаление всегда удаляет файлы и запись из библиотеки. Это макет: код ещё не менял.
+  </p>
+  <div class="decisions">
+    <span>Shuffle <b>— всегда новый порядок</b></span>
+    <span>Share <b>— файлы + .m3u8</b></span>
+    <span>Пятая кнопка <b>— очередь</b></span>
+    <span>Свайп <b>убран</b></span>
+    <span>Удаление <b>полное, с подтверждением</b></span>
+  </div>
+</header>
+
+<main>
+  <section class="showcase">
+    <div class="showcase-head">
+      <div class="kicker"><span class="num">01</span><h2 class="serif">Главная карточка — телефон</h2></div>
+      <p>Одна центральная обложка. Пять controls: shuffle, прошлая, play 52 px по центру, следующая, очередь с бейджем.</p>
+    </div>
+    <div class="split">
+      <div class="phone">
+        <div class="phone-status"><b>13:41</b><span>Пятница · 4 декабря</span><span class="dots">● ● ●</span></div>
+        <article class="card hero-new">
+          <div class="cover hero-cover"><span class="mono">TE</span><span class="cap">Telegram</span></div>
+          <div class="topline"><span class="bars"><i></i><i></i><i></i></span> Продолжить слушать</div>
+          <h3 class="hero-title serif">Дурак и молния</h3>
+          <p class="hero-artist">Король и Шут</p>
+          <div class="hero-meta">
+            <span>Telegram</span><span class="divider"></span>
+            <span class="chip">1:54</span><span class="chip">MP3</span>
+          </div>
+          <div class="seek">
+            <span>0:00</span>
+            <span class="seek-track"><i></i><b></b></span>
+            <span>1:54</span>
+          </div>
+          <div class="controls5">
+            <button class="round is-on" aria-label="Перемешать"><svg><use href="#i-shuffle"/></svg></button>
+            <button class="round" aria-label="Прошлая"><svg><use href="#i-prev"/></svg></button>
+            <button class="round play" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button>
+            <button class="round" aria-label="Следующая"><svg><use href="#i-next"/></svg></button>
+            <button class="round" aria-label="Очередь"><svg><use href="#i-queue"/></svg><span class="badge">8</span></button>
+          </div>
+        </article>
+      </div>
+      <ul class="notes-list">
+        <li><b>Play строго по центру:</b> слева shuffle и прошлая, справа следующая и очередь. Размеры 44 / 44 / 52 / 44 / 44 px, gap 7 px.</li>
+        <li><b>Пятая кнопка — очередь.</b> Бейдж показывает количество треков после текущего; нажатие открывает шторку.</li>
+        <li><b>Боковых обложек, стрелок и свайпа нет.</b> Переключение — только кнопками transport и клавиатурой на ПК.</li>
+        <li><b>Shuffle A:</b> каждое нажатие строит полностью новый порядок; текущий трек играет дальше. Отключение — чипом «Перемешано · выкл.» в очереди и Now Playing.</li>
+        <li><b>Одиночная обложка 150 px</b> с золотым контуром; карточка не тянется под ширину экрана.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="showcase">
+    <div class="showcase-head">
+      <div class="kicker"><span class="num">02</span><h2 class="serif">Альбомы — ПКМ на ПК</h2></div>
+      <p>Компактное меню у курсора: шапка с обложкой и счётчиком, ровно шесть действий, удаление красным внизу. «Поделиться» раскрывает подменю.</p>
+    </div>
+    <div class="stage">
+      <div class="stage-inner">
+        <div class="stage-top"><strong class="serif">Альбомы</strong><span>35 альбомов · 194 трека</span></div>
+        <div class="album-grid">
+          <div class="album-card">
+            <div class="album-thumb" style="background:linear-gradient(145deg,#34232a,#151215);color:#d9b7a1">BX</div>
+            <strong>Ван Хельсинг</strong><span>Norma Tale · 9</span>
+          </div>
+          <div class="album-card is-target">
+            <div class="album-thumb" style="background:linear-gradient(145deg,#172433,#11141b);color:#9bb8cf">ДЕ</div>
+            <strong>Декарта</strong><span>Asper X · 12</span>
+          </div>
+          <div class="album-card">
+            <div class="album-thumb" style="background:linear-gradient(145deg,#2e2a1e,#141311);color:#d6c18e">CP</div>
+            <strong>Светский Раут</strong><span>Тони Раут · 7</span>
+          </div>
+        </div>
+        <div class="context-menu">
+          <div class="menu-head">
+            <div class="cover"><span class="mono">ДЕ</span></div>
+            <div><strong>Декарта</strong><span>Asper X · 12 треков · 47:12</span></div>
+          </div>
+          <button class="menu-row"><svg><use href="#i-addqueue"/></svg> Добавить в очередь</button>
+          <button class="menu-row"><svg><use href="#i-play"/></svg> Играть</button>
+          <div class="menu-sep"></div>
+          <button class="menu-row"><svg><use href="#i-merge"/></svg> Объединить</button>
+          <button class="menu-row"><svg><use href="#i-edit"/></svg> Изменить</button>
+          <button class="menu-row"><svg><use href="#i-share"/></svg> Поделиться <span class="tail">›</span></button>
+          <div class="menu-sep"></div>
+          <button class="menu-row danger"><svg><use href="#i-trash"/></svg> Удалить</button>
+
+          <div class="submenu">
+            <div class="submenu-label">Поделиться</div>
+            <button class="menu-row"><svg><use href="#i-share"/></svg> Файлами · 12</button>
+            <button class="menu-row"><svg><use href="#i-queue"/></svg> Плейлистом .m3u8</button>
+            <div class="submenu-note">Вся музыка: .m3u8 или ZIP с предупреждением о размере.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="showcase">
+    <div class="showcase-head">
+      <div class="kicker"><span class="num">03</span><h2 class="serif">Альбом — удержание на телефоне</h2></div>
+      <p>Long-press по карточке альбома открывает bottom sheet. Порядок и состав те же шесть пунктов; «Поделиться» показывает оба варианта сразу.</p>
+    </div>
+    <div class="split">
+      <div>
+        <div class="phone sheet-phone">
+          <div class="sheet-bg">
+            <div class="sheet-bg-top"><strong class="serif">Альбомы</strong><span>35 · 194</span></div>
+            <div class="mini-grid">
+              <div><div class="mini-thumb" style="background:linear-gradient(145deg,#34232a,#151215);color:#d9b7a1">BX</div><strong>Ван Хельсинг</strong><span>Norma Tale</span></div>
+              <div><div class="mini-thumb" style="background:linear-gradient(145deg,#172433,#11141b);color:#9bb8cf">ДЕ</div><strong>Декарта</strong><span>Asper X</span></div>
+              <div><div class="mini-thumb" style="background:linear-gradient(145deg,#2e2a1e,#141311);color:#d6c18e">CP</div><strong>Светский Раут</strong><span>Тони Раут</span></div>
+            </div>
+          </div>
+          <div class="sheet-backdrop"></div>
+          <div class="sheet">
+            <div class="grabber"></div>
+            <div class="sheet-head">
+              <div class="cover"><span class="mono">ДЕ</span></div>
+              <div><strong>Декарта</strong><span>Asper X · 12 треков · 47:12</span></div>
+            </div>
+            <button class="sheet-row"><svg><use href="#i-addqueue"/></svg> Добавить в очередь</button>
+            <button class="sheet-row"><svg><use href="#i-play"/></svg> Играть</button>
+            <button class="sheet-row"><svg><use href="#i-merge"/></svg> Объединить</button>
+            <button class="sheet-row"><svg><use href="#i-edit"/></svg> Изменить</button>
+            <button class="sheet-row"><svg><use href="#i-share"/></svg> Поделиться <span class="tail">Файлами / .m3u8</span></button>
+            <button class="sheet-row danger"><svg><use href="#i-trash"/></svg> Удалить</button>
+            <div class="sheet-note">Удаление всегда удаляет файлы с устройства</div>
+          </div>
+        </div>
+        <div class="phone-caption">Long-press по карточке альбома</div>
+      </div>
+      <ul class="notes-list">
+        <li><b>Жест:</b> удержание карточки альбома на телефоне; на ПК то же меню вызывается ПКМ.</li>
+        <li><b>Шапка шторки:</b> обложка, название, исполнитель, количество треков и общая длительность.</li>
+        <li><b>Шесть пунктов в том же порядке:</b> Добавить в очередь, Играть, Объединить, Изменить, Поделиться, Удалить.</li>
+        <li><b>Поделиться</b> сразу показывает «Файлами» и «Плейлистом .m3u8» — без второго уровня.</li>
+        <li><b>«Изменить»</b> — только название группы и обложка; остальные теги не трогаем.</li>
+        <li><b>Удалить</b> отделено, красное, внизу; перед удалением — подтверждение из раздела 05.</li>
+        <li><b>Закрытие:</b> тап по затемнённому фону, свайп вниз или ×; длинный список прокручивается внутри шторки.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="showcase">
+    <div class="showcase-head">
+      <div class="kicker"><span class="num">04</span><h2 class="serif">Очередь — телефон</h2></div>
+      <p>Пятая кнопка на главной карточке открывает шторку очереди примерно на 70% высоты. Текущий трек закреплён, остальные можно переставлять и удалять.</p>
+    </div>
+    <div class="split">
+      <div>
+        <div class="phone sheet-phone">
+          <div class="sheet-bg queue-bg">
+            <div class="sheet-bg-top"><strong class="serif">Главная</strong><span>сейчас</span></div>
+            <div class="cover queue-bg-cover"><span class="mono">TE</span><span class="cap">Telegram</span></div>
+            <div class="queue-bg-title serif">Дурак и молния</div>
+            <div class="queue-bg-artist">Король и Шут</div>
+          </div>
+          <div class="sheet-backdrop"></div>
+          <div class="sheet">
+            <div class="grabber"></div>
+            <div class="queue-head"><h3 class="serif">Очередь</h3><span>12 треков</span><span class="close">×</span></div>
+            <button class="shuffle-chip"><svg><use href="#i-shuffle"/></svg> Перемешано · выкл. <span class="x">×</span></button>
+            <div class="now-row">
+              <div class="cover"><span class="mono">TE</span></div>
+              <div><strong>Дурак и молния</strong><span>Король и Шут · сейчас играет</span></div>
+              <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+            </div>
+            <div class="queue-item"><span class="num">01</span><div class="cover"><span class="mono">BX</span></div><div class="info"><strong>Ван Хельсинг</strong><span>Norma Tale</span></div><span class="grip"><svg><use href="#i-grip"/></svg></span></div>
+            <div class="queue-item"><span class="num">02</span><div class="cover"><span class="mono">ДЕ</span></div><div class="info"><strong>Декарта</strong><span>Asper X</span></div><span class="grip"><svg><use href="#i-grip"/></svg></span></div>
+            <div class="queue-item"><span class="num">03</span><div class="cover"><span class="mono">CP</span></div><div class="info"><strong>Светский Раут</strong><span>Тони Раут</span></div><span class="grip"><svg><use href="#i-grip"/></svg></span></div>
+            <div class="queue-item"><span class="num">04</span><div class="cover"><span class="mono">ИН</span></div><div class="info"><strong>Инкуб</strong><span>Sacrothorn</span></div><span class="grip"><svg><use href="#i-grip"/></svg></span></div>
+            <div class="queue-foot">
+              <button><svg><use href="#i-shuffle"/></svg> Перемешать заново</button>
+              <button><svg><use href="#i-trash"/></svg> Очистить</button>
+            </div>
+          </div>
+        </div>
+        <div class="phone-caption">Пятая кнопка на главной карточке</div>
+      </div>
+      <ul class="notes-list">
+        <li><b>Вход:</b> пятая кнопка на карточке; бейдж показывает количество треков после текущего.</li>
+        <li><b>Текущий трек</b> закреплён сверху с эквалайзером и не двигается при прокрутке списка.</li>
+        <li><b>Перестановка</b> — за ручку справа; удаление трека — свайпом влево; «Очистить» убирает всё после текущего.</li>
+        <li><b>«Перемешать заново»</b> строит новый случайный порядок; чип <b>«Перемешано · выкл.»</b> отключает shuffle, не меняя текущий трек.</li>
+        <li><b>Порядок и позиция</b> сохраняются при сворачивании шторки; повторное открытие показывает то же состояние.</li>
+        <li><b>Высота ~70%</b> экрана; фон затемняется, мини-плеер остаётся доступен после закрытия.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="showcase">
+    <div class="showcase-head">
+      <div class="kicker"><span class="num">05</span><h2 class="serif">Подтверждение удаления</h2></div>
+      <p>Один сценарий для песни и альбома: удалить файлы полностью. Выбора «оставить на устройстве» нет.</p>
+    </div>
+    <div class="confirm-dialog">
+      <h3 class="serif">Удалить альбом?</h3>
+      <p>«Декарта» — Asper X и все 12 файлов будут удалены с устройства. Это действие необратимо.</p>
+      <div class="confirm-actions">
+        <button>Отмена</button>
+        <button class="danger">Удалить альбом</button>
+      </div>
+    </div>
+    <div class="confirm-extra">Для отдельной песни: «Удалить песню?» — её файл и запись в библиотеке удаляются так же. Очередь и плейлисты обновляются автоматически.</div>
+  </section>
+</main>
+
+<div class="notes">
+  <span class="title">Что зафиксировано</span>
+  <b>Карточка:</b> одна обложка, play по центру, пять кнопок, свайпа нет. <b>Shuffle:</b> каждое нажатие — новый порядок, выключение отдельным чипом. <b>Меню альбома:</b> Добавить в очередь, Играть, Объединить, Изменить, Поделиться, Удалить. <b>Share:</b> файлы или .m3u8; вся музыка — .m3u8/ZIP с предупреждением. <b>Удаление:</b> только полное, с подтверждением. <b>Изменить:</b> название группы и обложка.
+</div>
+</body>
+</html>

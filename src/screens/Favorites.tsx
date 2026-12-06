@@ -8,12 +8,12 @@ import { usePlayerStore } from "../store/player";
 export function Favorites() {
   const tracks = useLibraryStore((state) => state.tracks);
   const setContext = usePlayerStore((state) => state.setContext);
-  const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
+  const enableShuffle = usePlayerStore((state) => state.enableShuffle);
   const favorites = favoriteTracks(tracks);
 
   const play = (shuffled = false) => {
     if (favorites.length === 0) return;
-    if (shuffled && !usePlayerStore.getState().shuffle) toggleShuffle();
+    if (shuffled) enableShuffle();
     setContext(
       favorites.map((track) => track.id),
       favorites[0].id,

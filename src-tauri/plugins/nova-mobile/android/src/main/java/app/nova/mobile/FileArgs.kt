@@ -6,3 +6,8 @@ import app.tauri.annotation.InvokeArg
 class FilePathArgs {
     var path: String = ""
 }
+
+@InvokeArg
+class FilePathsArgs {
+    var paths: Array<String> = emptyArray()
+}

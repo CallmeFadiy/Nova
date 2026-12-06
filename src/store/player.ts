@@ -99,10 +99,16 @@ interface PlayerState {
   seek: (positionMs: number) => void;
   setVolume: (value: number) => void;
   toggleMute: () => void;
-  toggleShuffle: () => void;
+  /** Turn shuffle mode on without changing the queued context yet. */
+  enableShuffle: () => void;
+  /** Build a completely new random order, keeping the current track playing. */
   reshuffle: () => void;
+  /** Leave shuffle mode and restore the canonical queue order. */
+  disableShuffle: () => void;
   cycleRepeat: () => void;
   playFromOrder: (index: number) => void;
+  /** Append tracks to the queue without interrupting playback. Returns added count. */
+  enqueue: (trackIds: number[]) => number;
   removeTracks: (trackIds: number[]) => void;
   clearQueue: () => void;
   handleEnded: () => void;
@@ -346,22 +352,27 @@ export const usePlayerStore = create<PlayerState>()(
         set({ muted });
       },
 
-      toggleShuffle: () => {
-        const { shuffle, currentId, queue } = get();
-        if (!shuffle) {
-          const others = currentId
-            ? queue.filter((id) => id !== currentId)
-            : [...queue];
-          const order = currentId
-            ? [currentId, ...shuffleArray(others)]
-            : shuffleArray(queue);
-          set({ shuffle: true, order });
-        } else {
-          set({ shuffle: false, order: [...queue] });
+      enableShuffle: () => {
+        if (!get().shuffle) set({ shuffle: true });
+      },
+
+      reshuffle: () => {
+        const { queue } = get();
+        if (queue.length === 0) return;
+        const previous = get().order;
+        let order = shuffleArray(queue);
+        // A random draw can land on the exact old order. Rotate it once so
+        // every press visibly produces a new sequence.
+        if (
+          queue.length > 1 &&
+          order.every((id, index) => id === previous[index])
+        ) {
+          order = [...order.slice(1), order[0]];
         }
+        set({ shuffle: true, order });
         const state = get();
         syncNativeQueue({
-          order: state.order,
+          order,
           currentId: state.currentId,
           positionMs: state.positionMs,
           isPlaying: state.isPlaying,
@@ -369,24 +380,71 @@ export const usePlayerStore = create<PlayerState>()(
         });
       },
 
-      reshuffle: () => {
-        const { currentId, queue } = get();
-        if (queue.length === 0) return;
-        const others = currentId
-          ? queue.filter((id) => id !== currentId)
-          : [...queue];
-        const order = currentId
-          ? [currentId, ...shuffleArray(others)]
-          : shuffleArray(queue);
-        set({ shuffle: true, order });
+      disableShuffle: () => {
+        const { queue } = get();
+        const order = [...queue];
+        set({ shuffle: false, order });
         const state = get();
         syncNativeQueue({
           order,
-          currentId,
+          currentId: state.currentId,
           positionMs: state.positionMs,
           isPlaying: state.isPlaying,
           repeat: state.repeat,
         });
+      },
+
+      enqueue: (trackIds) => {
+        const state = get();
+        if (trackIds.length === 0) return 0;
+        const library = useLibraryStore.getState().tracks;
+        const existing = new Set(state.queue);
+        const added = [...new Set(trackIds)].filter(
+          (id) =>
+            !existing.has(id) &&
+            library.some((track) => track.id === id && !track.missing),
+        );
+        if (added.length === 0) return 0;
+
+        const queue = [...state.queue, ...added];
+        const order = [...state.order, ...added];
+        if (state.currentId === null) {
+          const first = added[0];
+          const track = findTrack(first);
+          set({
+            queue,
+            order,
+            currentId: first,
+            positionMs: 0,
+            durationMs: track?.durationMs ?? 0,
+            sourceLabel: "Очередь",
+          });
+          persistPosition(0);
+          syncNativeQueue({
+            order,
+            currentId: first,
+            positionMs: 0,
+            isPlaying: false,
+            repeat: state.repeat,
+          });
+          if (track) {
+            audioEngine.setVolume(state.volume);
+            audioEngine.setMuted(state.muted);
+            void audioEngine.load(audioUrl(track), false, 0, track.durationMs);
+          }
+          return added.length;
+        }
+
+        set({ queue, order });
+        const next = get();
+        syncNativeQueue({
+          order,
+          currentId: next.currentId,
+          positionMs: next.positionMs,
+          isPlaying: next.isPlaying,
+          repeat: next.repeat,
+        });
+        return added.length;
       },
 
       cycleRepeat: () => {

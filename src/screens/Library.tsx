@@ -1,17 +1,27 @@
-import { useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 import {
   ArrowUpDown,
   ChevronLeft,
   Disc3,
   FolderPlus,
+  MoreHorizontal,
   Pause,
   Play,
   Plus,
   Search,
+  Share2,
   Shuffle,
   Trash2,
 } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { AlbumActions } from "../components/AlbumActions";
 import { Cover } from "../components/Cover";
 import { MobileMenuButton } from "../components/MobileMenuButton";
 import { PlaylistMosaic } from "../components/PlaylistMosaic";
@@ -32,6 +42,7 @@ import {
   groupAlbums,
   useLibraryStore,
   visibleTracks,
+  type AlbumGroup,
 } from "../store/library";
 import { usePlayerStore } from "../store/player";
 import { useUiStore } from "../store/ui";
@@ -83,12 +94,14 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
   const addFolder = useLibraryStore((state) => state.addFolder);
   const removeFolder = useLibraryStore((state) => state.removeFolder);
   const setContext = usePlayerStore((state) => state.setContext);
-  const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
+  const enableShuffle = usePlayerStore((state) => state.enableShuffle);
   const togglePlay = usePlayerStore((state) => state.togglePlay);
   const currentId = usePlayerStore((state) => state.currentId);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const openCreatePlaylist = useUiStore((state) => state.setCreatePlaylistOpen);
-  const openMergeAlbums = useUiStore((state) => state.openMergeAlbums);
+  const openShareTracks = useUiStore((state) => state.openShareTracks);
+  const albumMenu = useUiStore((state) => state.albumMenu);
+  const openAlbumMenu = useUiStore((state) => state.openAlbumMenu);
   const notify = useUiStore((state) => state.notify);
   const confirm = useConfirmStore((state) => state.confirm);
   const navigate = useNavigate();
@@ -97,9 +110,30 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortMode>("newest");
   const [albumKey, setAlbumKey] = useState<string | null>(null);
+  const albumPressTimer = useRef<number | null>(null);
+  const albumPressStart = useRef<{ x: number; y: number } | null>(null);
+  const albumPressFired = useRef(false);
 
   const visible = visibleTracks(tracks);
   const albums = groupAlbums(tracks);
+  const menuAlbum = albumMenu
+    ? (albums.find((album) => album.key === albumMenu.albumKey) ?? null)
+    : null;
+
+  useEffect(() => {
+    if (!albumMenu) albumPressFired.current = false;
+  }, [albumMenu]);
+
+  useEffect(
+    () => () => {
+      openAlbumMenu(null);
+      if (albumPressTimer.current !== null) {
+        window.clearTimeout(albumPressTimer.current);
+        albumPressTimer.current = null;
+      }
+    },
+    [openAlbumMenu],
+  );
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -142,12 +176,89 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
 
   const playAlbum = (albumTracks: Track[], label: string, shuffled = false) => {
     if (albumTracks.length === 0) return;
-    if (shuffled && !usePlayerStore.getState().shuffle) toggleShuffle();
+    if (shuffled) enableShuffle();
     setContext(
       albumTracks.map((track) => track.id),
       albumTracks[0].id,
       label,
       true,
+    );
+  };
+
+  const clearAlbumPress = () => {
+    if (albumPressTimer.current !== null) {
+      window.clearTimeout(albumPressTimer.current);
+      albumPressTimer.current = null;
+    }
+    albumPressStart.current = null;
+  };
+
+  const openAlbumContext = (
+    album: AlbumGroup,
+    x: number,
+    y: number,
+    variant: "popover" | "sheet",
+  ) => {
+    clearAlbumPress();
+    openAlbumMenu({ albumKey: album.key, x, y, variant });
+  };
+
+  const handleAlbumPointerDown = (
+    album: AlbumGroup,
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    if (event.pointerType === "mouse") return;
+    clearAlbumPress();
+    albumPressFired.current = false;
+    albumPressStart.current = { x: event.clientX, y: event.clientY };
+    albumPressTimer.current = window.setTimeout(() => {
+      albumPressTimer.current = null;
+      albumPressFired.current = true;
+      navigator.vibrate?.(18);
+      window.setTimeout(() => {
+        albumPressFired.current = false;
+      }, 900);
+      openAlbumMenu({
+        albumKey: album.key,
+        x: event.clientX,
+        y: event.clientY,
+        variant: isAndroid ? "sheet" : "popover",
+      });
+    }, 520);
+  };
+
+  const handleAlbumPointerMove = (
+    event: ReactPointerEvent<HTMLButtonElement>,
+  ) => {
+    const start = albumPressStart.current;
+    if (!start) return;
+    if (
+      Math.abs(event.clientX - start.x) > 10 ||
+      Math.abs(event.clientY - start.y) > 10
+    ) {
+      clearAlbumPress();
+    }
+  };
+
+  const handleAlbumClick = (album: AlbumGroup) => {
+    if (albumPressFired.current) {
+      albumPressFired.current = false;
+      return;
+    }
+    setAlbumKey(album.key);
+  };
+
+  const handleAlbumContextMenu = (
+    album: AlbumGroup,
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openAlbumContext(
+      album,
+      event.clientX,
+      event.clientY,
+      isAndroid ? "sheet" : "popover",
     );
   };
 
@@ -212,6 +323,22 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
                 <Shuffle size={15} />
                 Перемешать
               </button>
+              <button
+                className="icon-button"
+                onClick={(event) => {
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  openAlbumMenu({
+                    albumKey: selectedAlbum.key,
+                    x: rect.left,
+                    y: rect.bottom + 6,
+                    variant: isAndroid ? "sheet" : "popover",
+                  });
+                }}
+                aria-label="Действия с альбомом"
+                title="Действия с альбомом"
+              >
+                <MoreHorizontal size={17} />
+              </button>
             </div>
           </div>
         </header>
@@ -223,6 +350,16 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
           showFolder={false}
           emptyTitle="В альбоме нет треков"
         />
+
+        {albumMenu && menuAlbum ? (
+          <AlbumActions
+            album={menuAlbum}
+            x={albumMenu.x}
+            y={albumMenu.y}
+            variant={albumMenu.variant}
+            onClose={() => openAlbumMenu(null)}
+          />
+        ) : null}
       </div>
     );
   }
@@ -250,6 +387,23 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
           </p>
         </div>
         <div className="head-actions">
+          <button
+            className="secondary-button library-share-button"
+            onClick={() =>
+              openShareTracks({
+                title: "Вся музыка",
+                trackIds: visible.map((track) => track.id),
+                allowFiles: false,
+                allowZip: true,
+              })
+            }
+            title="Поделиться всей музыкой"
+            aria-label="Поделиться всей музыкой"
+            disabled={visible.length === 0}
+          >
+            <Share2 size={15} />
+            Поделиться
+          </button>
           <ScanButton className="library-scan-button" />
           <button className="primary-button" onClick={() => void handleAddFolder()}>
             <FolderPlus size={15} />
@@ -328,15 +482,15 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
             <button
               className="album-card"
               key={album.key}
-              onClick={() => setAlbumKey(album.key)}
-              onContextMenu={(event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                openMergeAlbums({
-                  trackIds: album.tracks.map((track) => track.id),
-                  name: album.name,
-                });
-              }}
+              onClick={() => handleAlbumClick(album)}
+              onPointerDown={(event) => handleAlbumPointerDown(album, event)}
+              onPointerMove={handleAlbumPointerMove}
+              onPointerUp={clearAlbumPress}
+              onPointerCancel={clearAlbumPress}
+              onPointerLeave={clearAlbumPress}
+              onContextMenu={(event) =>
+                handleAlbumContextMenu(album, event)
+              }
             >
               <span className="album-card-art">
                 <Cover
@@ -426,25 +580,42 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
               .map((id) => tracks.find((track) => track.id === id))
               .filter((track): track is Track => Boolean(track));
             return (
-              <button
-                className="playlist-card"
-                key={playlist.id}
-                onClick={() => navigate(`/playlists/${playlist.id}`)}
-              >
-                <PlaylistMosaic tracks={playlistTracks} />
-                <div className="playlist-card-text">
-                  <strong>{playlist.name}</strong>
-                  <span>
-                    {trackCountLabel(playlistTracks.length)} ·{" "}
-                    {formatMinutes(
-                      playlistTracks.reduce(
-                        (sum, track) => sum + track.durationMs,
-                        0,
-                      ),
-                    )}
-                  </span>
-                </div>
-              </button>
+              <div className="playlist-card-wrap" key={playlist.id}>
+                <button
+                  className="playlist-card"
+                  onClick={() => navigate(`/playlists/${playlist.id}`)}
+                >
+                  <PlaylistMosaic tracks={playlistTracks} />
+                  <div className="playlist-card-text">
+                    <strong>{playlist.name}</strong>
+                    <span>
+                      {trackCountLabel(playlistTracks.length)} ·{" "}
+                      {formatMinutes(
+                        playlistTracks.reduce(
+                          (sum, track) => sum + track.durationMs,
+                          0,
+                        ),
+                      )}
+                    </span>
+                  </div>
+                </button>
+                <button
+                  className="icon-button playlist-share-button"
+                  onClick={() =>
+                    openShareTracks({
+                      title: `Плейлист «${playlist.name}»`,
+                      trackIds: playlistTracks.map((track) => track.id),
+                      allowFiles: true,
+                      allowZip: false,
+                    })
+                  }
+                  disabled={playlistTracks.length === 0}
+                  aria-label="Поделиться плейлистом"
+                  title="Поделиться плейлистом"
+                >
+                  <Share2 size={14} />
+                </button>
+              </div>
             );
           })}
           <button
@@ -460,6 +631,16 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
             </div>
           </button>
         </div>
+      ) : null}
+
+      {albumMenu && menuAlbum ? (
+        <AlbumActions
+          album={menuAlbum}
+          x={albumMenu.x}
+          y={albumMenu.y}
+          variant={albumMenu.variant}
+          onClose={() => openAlbumMenu(null)}
+        />
       ) : null}
     </div>
   );

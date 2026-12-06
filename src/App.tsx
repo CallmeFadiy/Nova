@@ -5,6 +5,7 @@ import { AddToPlaylistModal } from "./components/AddToPlaylistModal";
 import { AndroidGate } from "./components/AndroidGate";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CreatePlaylistModal } from "./components/CreatePlaylistModal";
+import { EditAlbumModal } from "./components/EditAlbumModal";
 import { EditTrackModal } from "./components/EditTrackModal";
 import { EqualizerPanel } from "./components/EqualizerPanel";
 import { LyricsModal } from "./components/LyricsModal";
@@ -15,6 +16,7 @@ import { NowPlaying } from "./components/NowPlaying";
 import { PlayerBar } from "./components/PlayerBar";
 import { PostScanChecks } from "./components/PostScanChecks";
 import { QueuePanel } from "./components/QueuePanel";
+import { ShareTracksModal } from "./components/ShareTracksModal";
 import { Sidebar } from "./components/Sidebar";
 import { Toasts } from "./components/Toasts";
 import { TrackActionsModal } from "./components/TrackActionsModal";
@@ -257,6 +259,18 @@ export default function App() {
         ui.setMobileNavOpen(false);
         return;
       }
+      if (ui.albumMenu !== null) {
+        ui.openAlbumMenu(null);
+        return;
+      }
+      if (ui.shareTracks !== null) {
+        ui.openShareTracks(null);
+        return;
+      }
+      if (ui.editAlbumSeed !== null) {
+        ui.openEditAlbum(null);
+        return;
+      }
       if (ui.trackActionsTrackId !== null) {
         ui.openTrackActions(null);
         return;
@@ -441,6 +455,8 @@ export default function App() {
       <NowPlaying />
       <LyricsModal />
       <EditTrackModal />
+      <EditAlbumModal />
+      <ShareTracksModal />
       <MergeAlbumsModal />
       <PostScanChecks />
       <UpdateModal />

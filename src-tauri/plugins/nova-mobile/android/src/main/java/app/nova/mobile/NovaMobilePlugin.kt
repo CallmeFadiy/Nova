@@ -2,6 +2,7 @@ package app.nova.mobile
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
@@ -257,6 +258,57 @@ class NovaMobilePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun shareFiles(invoke: Invoke) {
+        val originals = invoke.parseArgs(FilePathsArgs::class.java).paths.map { File(it) }
+        if (originals.isEmpty()) {
+            invoke.reject("Нет файлов для отправки")
+            return
+        }
+        val missing = originals.firstOrNull { !it.isFile }
+        if (missing != null) {
+            invoke.reject("Файл не найден: ${missing.name}")
+            return
+        }
+        val files = try {
+            originals.map { shareableFile(it) }
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "Не удалось подготовить файлы")
+            return
+        }
+        try {
+            val uris = files.map { contentUri(it) }
+            val allAudio = files.all { mimeType(it.name).startsWith("audio/") }
+            // A single track is common (one-track groups). ACTION_SEND is more
+            // widely supported by receivers than ACTION_SEND_MULTIPLE with one
+            // extra, so use the single-file contract in that case.
+            val intent = if (files.size == 1) {
+                Intent(Intent.ACTION_SEND).apply {
+                    type = mimeType(files.first().name)
+                    putExtra(Intent.EXTRA_STREAM, uris.first())
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = ClipData.newRawUri("Nova", uris.first())
+                }
+            } else {
+                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                    type = if (allAudio) "audio/*" else "*/*"
+                    putParcelableArrayListExtra(
+                        Intent.EXTRA_STREAM,
+                        ArrayList<Uri>().apply { addAll(uris) },
+                    )
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    clipData = ClipData.newRawUri("Nova", uris.first()).apply {
+                        uris.drop(1).forEach { uri -> addItem(ClipData.Item(uri)) }
+                    }
+                }
+            }
+            activity.startActivity(Intent.createChooser(intent, "Поделиться"))
+            invoke.resolve()
+        } catch (error: Exception) {
+            invoke.reject(error.message ?: "Не удалось поделиться файлами")
+        }
+    }
+
+    @Command
     fun openFile(invoke: Invoke) {
         val original = File(invoke.parseArgs(FilePathArgs::class.java).path)
         if (!original.isFile) {
@@ -479,8 +531,12 @@ class NovaMobilePlugin(private val activity: Activity) : Plugin(activity) {
 
     private fun mimeType(name: String): String {
         val extension = name.substringAfterLast('.', "").lowercase()
-        return MimeTypeMap.getSingleton()
-            .getMimeTypeFromExtension(extension) ?: "audio/*"
+        return when (extension) {
+            "m3u8" -> "audio/x-mpegurl"
+            "zip" -> "application/zip"
+            else -> MimeTypeMap.getSingleton()
+                .getMimeTypeFromExtension(extension) ?: "audio/*"
+        }
     }
 
     private var projectionPending: Invoke? = null

@@ -46,6 +46,12 @@ interface LibraryState {
   deleteMissingTracks: () => Promise<number | null>;
   applyTagEncoding: () => Promise<number | null>;
   mergeAlbums: (trackIds: number[], name: string) => Promise<void>;
+  updateAlbumGroup: (
+    trackIds: number[],
+    groupKey: string,
+    name: string,
+    coverPath?: string | null,
+  ) => Promise<boolean>;
   clearError: () => void;
 }
 
@@ -341,6 +347,24 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     } catch (error) {
       set({ error: error instanceof Error ? error.message : String(error) });
       useUiStore.getState().notify("Не удалось объединить альбомы", "error");
+    }
+  },
+
+  updateAlbumGroup: async (trackIds, groupKey, name, coverPath) => {
+    try {
+      const snapshot = await api.updateAlbumGroup(
+        trackIds,
+        groupKey,
+        name,
+        coverPath,
+      );
+      set(applySnapshot(snapshot));
+      useUiStore.getState().notify("Альбом обновлён", "success");
+      return true;
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : String(error) });
+      useUiStore.getState().notify("Не удалось изменить альбом", "error");
+      return false;
     }
   },
 

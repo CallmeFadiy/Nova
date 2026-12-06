@@ -4,6 +4,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Share2,
   Shuffle,
   Trash2,
 } from "lucide-react";
@@ -27,8 +28,9 @@ export function PlaylistDetail() {
   const removeFromPlaylist = useLibraryStore((state) => state.removeFromPlaylist);
   const reorderPlaylist = useLibraryStore((state) => state.reorderPlaylist);
   const setContext = usePlayerStore((state) => state.setContext);
-  const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
+  const enableShuffle = usePlayerStore((state) => state.enableShuffle);
   const notify = useUiStore((state) => state.notify);
+  const openShareTracks = useUiStore((state) => state.openShareTracks);
   const confirm = useConfirmStore((state) => state.confirm);
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState(false);
@@ -60,7 +62,7 @@ export function PlaylistDetail() {
       notify("В плейлисте пока нет треков", "info");
       return;
     }
-    if (shuffled && !usePlayerStore.getState().shuffle) toggleShuffle();
+    if (shuffled) enableShuffle();
     setContext(
       playlistTracks.map((track) => track.id),
       playlistTracks[0].id,
@@ -142,6 +144,21 @@ export function PlaylistDetail() {
             >
               <Pencil size={14} />
               Переименовать
+            </button>
+            <button
+              className="ghost-button"
+              onClick={() =>
+                openShareTracks({
+                  title: `Плейлист «${playlist.name}»`,
+                  trackIds: playlistTracks.map((track) => track.id),
+                  allowFiles: true,
+                  allowZip: false,
+                })
+              }
+              disabled={playlistTracks.length === 0}
+            >
+              <Share2 size={14} />
+              Поделиться
             </button>
             <button
               className="ghost-button danger"

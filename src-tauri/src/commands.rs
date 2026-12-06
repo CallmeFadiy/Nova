@@ -8,11 +8,14 @@ use crate::{lyrics, media, recognition, scanner, AppState};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
+use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use tauri::{AppHandle, Manager, State};
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipWriter};
 
 pub fn snapshot(conn: &Connection) -> Result<Snapshot, String> {
     Ok(Snapshot {
@@ -325,6 +328,23 @@ pub fn android_share_file(app: AppHandle, path: String) -> Result<(), String> {
     #[cfg(not(target_os = "android"))]
     {
         let _ = (app, path);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn android_share_files(app: AppHandle, paths: Vec<String>) -> Result<(), String> {
+    if paths.is_empty() {
+        return Err("Нет файлов для отправки".to_string());
+    }
+    #[cfg(target_os = "android")]
+    {
+        let _: serde_json::Value =
+            run_mobile_command(&app, "shareFiles", serde_json::json!({ "paths": paths }))?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, paths);
     }
     Ok(())
 }
@@ -1641,6 +1661,264 @@ pub fn merge_albums(
     }
     tx.commit().map_err(|e| e.to_string())?;
     snapshot(&conn)
+}
+
+#[tauri::command]
+pub fn update_album_group(
+    state: State<'_, AppState>,
+    track_ids: Vec<i64>,
+    group_key: String,
+    name: String,
+    cover_path: Option<String>,
+) -> Result<Snapshot, String> {
+    let name = name.trim();
+    let group_key = group_key.trim();
+    if name.is_empty() {
+        return Err("Название группы не может быть пустым".to_string());
+    }
+    if group_key.is_empty() {
+        return Err("Не удалось определить группу".to_string());
+    }
+    if track_ids.is_empty() {
+        return Err("В группе нет треков".to_string());
+    }
+
+    let mut custom_cover: Option<String> = None;
+    if let Some(source_path) = cover_path.filter(|value| !value.trim().is_empty()) {
+        let source = PathBuf::from(source_path);
+        if !source.is_file() {
+            return Err("Файл обложки не найден".to_string());
+        }
+        let extension = source
+            .extension()
+            .and_then(|value| value.to_str())
+            .unwrap_or("jpg")
+            .to_lowercase();
+        let first_id = track_ids.first().copied().unwrap_or(0);
+        let dest = state
+            .app_dir
+            .join("covers")
+            .join("custom")
+            .join(format!("group-{first_id}.{extension}"));
+        fs::copy(&source, &dest).map_err(|e| e.to_string())?;
+        custom_cover = Some(dest.to_string_lossy().to_string());
+    }
+
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    for track_id in &track_ids {
+        if let Some(cover) = &custom_cover {
+            tx.execute(
+                "UPDATE tracks SET group_key_override = ?1, group_name_override = ?2, custom_cover_path = ?3, updated_at = ?4 WHERE id = ?5",
+                params![group_key, name, cover, crate::db::now_secs(), track_id],
+            )
+            .map_err(|e| e.to_string())?;
+        } else {
+            tx.execute(
+                "UPDATE tracks SET group_key_override = ?1, group_name_override = ?2, updated_at = ?3 WHERE id = ?4",
+                params![group_key, name, crate::db::now_secs(), track_id],
+            )
+            .map_err(|e| e.to_string())?;
+        }
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    snapshot(&conn)
+}
+
+struct ExportTrack {
+    path: String,
+    title: String,
+    artist: String,
+    duration_ms: i64,
+    filename: String,
+}
+
+fn selected_export_tracks(
+    conn: &Connection,
+    track_ids: &[i64],
+) -> Result<Vec<ExportTrack>, String> {
+    let mut stmt = conn
+        .prepare(
+            "SELECT path, title, artist, duration_ms, filename FROM tracks WHERE id = ?1",
+        )
+        .map_err(|e| e.to_string())?;
+    let mut result = Vec::new();
+    for track_id in track_ids {
+        let row = stmt
+            .query_row(params![track_id], |row| {
+                Ok(ExportTrack {
+                    path: row.get(0)?,
+                    title: row.get(1)?,
+                    artist: row.get(2)?,
+                    duration_ms: row.get(3)?,
+                    filename: row.get(4)?,
+                })
+            })
+            .optional()
+            .map_err(|e| e.to_string())?;
+        if let Some(track) = row {
+            result.push(track);
+        }
+    }
+    Ok(result)
+}
+
+fn safe_export_stem(value: &str) -> String {
+    let cleaned: String = value
+        .chars()
+        .map(|character| {
+            if character.is_control() || "<>:\"/\\|?*".contains(character) {
+                '_'
+            } else {
+                character
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim().trim_matches('.').trim();
+    let limited: String = trimmed.chars().take(80).collect();
+    if limited.trim().is_empty() {
+        "Nova".to_string()
+    } else {
+        limited
+    }
+}
+
+fn cleanup_exports(dir: &std::path::Path) {
+    // Shared archives must stay readable long enough for the receiving app.
+    // Keep the last 12 hours and drop older exports on the next run.
+    let cutoff = std::time::SystemTime::now()
+        .checked_sub(std::time::Duration::from_secs(12 * 60 * 60))
+        .unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_file() {
+                continue;
+            }
+            let old = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .map(|modified| modified < cutoff)
+                .unwrap_or(false);
+            if old {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+}
+
+fn export_destination(
+    state: &AppState,
+    name: &str,
+    extension: &str,
+    dest: Option<String>,
+) -> Result<PathBuf, String> {
+    if let Some(path) = dest.filter(|value| !value.trim().is_empty()) {
+        return Ok(PathBuf::from(path));
+    }
+    let dir = state.app_dir.join("exports");
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    cleanup_exports(&dir);
+    Ok(dir.join(format!(
+        "{}.{}",
+        safe_export_stem(name),
+        extension
+    )))
+}
+
+#[tauri::command]
+pub fn export_m3u8(
+    state: State<'_, AppState>,
+    track_ids: Vec<i64>,
+    name: String,
+    dest: Option<String>,
+) -> Result<String, String> {
+    if track_ids.is_empty() {
+        return Err("Нет треков для плейлиста".to_string());
+    }
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let tracks = selected_export_tracks(&conn, &track_ids)?;
+    drop(conn);
+    if tracks.is_empty() {
+        return Err("Треки не найдены".to_string());
+    }
+
+    let path = export_destination(&state, &name, "m3u8", dest)?;
+    let mut content = String::from("#EXTM3U\n");
+    for track in &tracks {
+        let title = format!("{} - {}", track.artist, track.title)
+            .replace('\r', " ")
+            .replace('\n', " ");
+        let seconds = track.duration_ms.max(0) / 1000;
+        content.push_str(&format!("#EXTINF:{},{}\n{}\n", seconds, title, track.path));
+    }
+    fs::write(&path, content).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+pub fn export_tracks_zip(
+    state: State<'_, AppState>,
+    track_ids: Vec<i64>,
+    name: String,
+    dest: Option<String>,
+) -> Result<String, String> {
+    if track_ids.is_empty() {
+        return Err("Нет треков для архива".to_string());
+    }
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    let tracks = selected_export_tracks(&conn, &track_ids)?;
+    drop(conn);
+    if tracks.is_empty() {
+        return Err("Треки не найдены".to_string());
+    }
+
+    let path = export_destination(&state, &name, "zip", dest)?;
+    let file = fs::File::create(&path).map_err(|e| e.to_string())?;
+    let mut zip = ZipWriter::new(file);
+    let options = SimpleFileOptions::default()
+        .compression_method(CompressionMethod::Stored)
+        .unix_permissions(0o644);
+    let mut used = HashSet::new();
+    let mut added = 0usize;
+    for (index, track) in tracks.iter().enumerate() {
+        let source = PathBuf::from(&track.path);
+        if !source.is_file() {
+            continue;
+        }
+        let base = source
+            .file_name()
+            .and_then(|value| value.to_str())
+            .unwrap_or(&track.filename)
+            .to_string();
+        let mut entry = format!("{:03} - {}", index + 1, base);
+        if !used.insert(entry.clone()) {
+            entry = format!("{:03} - {}-{}", index + 1, index, base);
+            used.insert(entry.clone());
+        }
+        zip.start_file(entry, options).map_err(|error| {
+            let _ = fs::remove_file(&path);
+            error.to_string()
+        })?;
+        let mut input = fs::File::open(&source).map_err(|error| {
+            let _ = fs::remove_file(&path);
+            error.to_string()
+        })?;
+        std::io::copy(&mut input, &mut zip).map_err(|error| {
+            let _ = fs::remove_file(&path);
+            error.to_string()
+        })?;
+        added += 1;
+    }
+    if added == 0 {
+        let _ = fs::remove_file(&path);
+        return Err("Файлы не найдены".to_string());
+    }
+    zip.finish().map_err(|error| {
+        let _ = fs::remove_file(&path);
+        error.to_string()
+    })?;
+    Ok(path.to_string_lossy().to_string())
 }
 
 #[tauri::command]

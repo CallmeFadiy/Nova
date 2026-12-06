@@ -35,7 +35,7 @@ export function PlayerBar() {
   const seek = usePlayerStore((state) => state.seek);
   const setVolume = usePlayerStore((state) => state.setVolume);
   const toggleMute = usePlayerStore((state) => state.toggleMute);
-  const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
+  const reshuffle = usePlayerStore((state) => state.reshuffle);
   const cycleRepeat = usePlayerStore((state) => state.cycleRepeat);
   const toggleFavorite = useLibraryStore((state) => state.toggleFavorite);
   const setNowPlayingOpen = useUiStore((state) => state.setNowPlayingOpen);
@@ -90,9 +90,9 @@ export function PlayerBar() {
         <div className="player-controls">
           <button
             className={`icon-button control-small${shuffle ? " is-active" : ""}`}
-            onClick={toggleShuffle}
-            title="Перемешать"
-            aria-label="Перемешать"
+            onClick={reshuffle}
+            title="Перемешать заново"
+            aria-label="Перемешать заново"
           >
             <Shuffle size={15} />
           </button>

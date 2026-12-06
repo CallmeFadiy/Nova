@@ -48,7 +48,8 @@ export function NowPlaying() {
   const seek = usePlayerStore((state) => state.seek);
   const setVolume = usePlayerStore((state) => state.setVolume);
   const toggleMute = usePlayerStore((state) => state.toggleMute);
-  const toggleShuffle = usePlayerStore((state) => state.toggleShuffle);
+  const reshuffle = usePlayerStore((state) => state.reshuffle);
+  const disableShuffle = usePlayerStore((state) => state.disableShuffle);
   const cycleRepeat = usePlayerStore((state) => state.cycleRepeat);
   const playFromOrder = usePlayerStore((state) => state.playFromOrder);
   const touchStartY = useRef<number | null>(null);
@@ -149,8 +150,9 @@ export function NowPlaying() {
               <div className="now-controls">
                 <button
                   className={`icon-button${shuffle ? " is-active" : ""}`}
-                  onClick={toggleShuffle}
-                  aria-label="Перемешать"
+                  onClick={reshuffle}
+                  aria-label="Перемешать заново"
+                  title="Перемешать заново"
                 >
                   <Shuffle size={18} />
                 </button>
@@ -180,6 +182,18 @@ export function NowPlaying() {
                 </button>
               </div>
             </div>
+
+            {shuffle ? (
+              <button
+                className="shuffle-off-chip"
+                onClick={disableShuffle}
+                aria-label="Выключить перемешивание"
+              >
+                <Shuffle size={12} />
+                Перемешано · выкл.
+                <span className="shuffle-off-x">×</span>
+              </button>
+            ) : null}
 
             <div className="now-secondary">
               <button

@@ -204,6 +204,10 @@ export const api = {
     return call<void>("android_share_file", { path });
   },
 
+  androidShareFiles(paths: string[]): Promise<void> {
+    return call<void>("android_share_files", { paths });
+  },
+
   androidOpenFile(path: string): Promise<void> {
     return call<void>("android_open_file", { path });
   },
@@ -589,6 +593,56 @@ export const api = {
       return clone(demo);
     }
     return call<Snapshot>("merge_albums", { trackIds, name });
+  },
+
+  async updateAlbumGroup(
+    trackIds: number[],
+    groupKey: string,
+    name: string,
+    coverPath?: string | null,
+  ): Promise<Snapshot> {
+    if (!isTauri) {
+      for (const track of demo.tracks) {
+        if (trackIds.includes(track.id)) {
+          track.groupKeyOverride = groupKey;
+          track.groupNameOverride = name;
+          if (coverPath) track.customCoverPath = coverPath;
+        }
+      }
+      return clone(demo);
+    }
+    return call<Snapshot>("update_album_group", {
+      trackIds,
+      groupKey,
+      name,
+      coverPath: coverPath ?? null,
+    });
+  },
+
+  async exportM3u8(
+    trackIds: number[],
+    name: string,
+    dest?: string | null,
+  ): Promise<string> {
+    if (!isTauri) return "";
+    return call<string>("export_m3u8", {
+      trackIds,
+      name,
+      dest: dest ?? null,
+    });
+  },
+
+  async exportTracksZip(
+    trackIds: number[],
+    name: string,
+    dest?: string | null,
+  ): Promise<string> {
+    if (!isTauri) return "";
+    return call<string>("export_tracks_zip", {
+      trackIds,
+      name,
+      dest: dest ?? null,
+    });
   },
 
   async setBackground(kind: "app" | "now", sourcePath: string): Promise<string> {
