@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova — итоговый макет: карточка с share и тёмный медиаплеер</title>
+<style>
+  :root {
+    --bg: #0b0b0d;
+    --panel: #131316;
+    --line: #2c2c33;
+    --line-soft: #232329;
+    --ink: #e9e3d7;
+    --muted: #8f8a80;
+    --faint: #6f6a62;
+    --accent: #c9a45c;
+    --accent-ink: #14110a;
+    --danger: #d9776e;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    margin: 0;
+    padding: 42px clamp(16px, 4vw, 56px) 72px;
+    background:
+      radial-gradient(circle at 12% -4%, #17161a 0, transparent 38%),
+      var(--bg);
+    color: var(--ink);
+    font-family: "Segoe UI", Manrope, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .serif { font-family: Georgia, "Playfair Display", serif; font-weight: 400; }
+  .page-head, .showcase, .notes { max-width: 1240px; margin-left: auto; margin-right: auto; }
+  .eyebrow { color: var(--accent); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; margin-bottom: 10px; }
+  .page-head h1 { margin: 0 0 10px; font-size: clamp(28px, 3.4vw, 42px); letter-spacing: -.02em; line-height: 1.05; }
+  .page-head p { margin: 0; max-width: 960px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+  .decisions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .decisions span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); font-size: 9.5px; }
+  .decisions b { color: var(--accent); font-weight: 500; }
+
+  .showcase { margin-top: 46px; }
+  .showcase-head { margin-bottom: 18px; }
+  .showcase-head .kicker { display: flex; align-items: baseline; gap: 10px; }
+  .showcase-head .num { color: var(--accent); font-size: 10px; letter-spacing: .16em; }
+  .showcase-head h2 { margin: 0; font-size: 23px; letter-spacing: -.01em; }
+  .showcase-head p { margin: 5px 0 0 26px; max-width: 900px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+
+  .split { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 40px; align-items: start; }
+  .notes-list { list-style: none; margin: 0; padding: 6px 0 0; display: grid; gap: 12px; }
+  .notes-list li { position: relative; padding-left: 16px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+  .notes-list li::before { content: ""; position: absolute; left: 0; top: 6px; width: 5px; height: 5px; border-radius: 1px; background: var(--accent); }
+  .notes-list b { color: var(--ink); font-weight: 500; }
+
+  /* ---------- phone & card ---------- */
+  .phone { width: 360px; max-width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 30px; background: #0c0c0f; box-shadow: 0 26px 60px rgba(0,0,0,.45); }
+  .screen { position: relative; overflow: hidden; border-radius: 22px; background: #0b0b0d; }
+  .screen-home { padding: 10px 8px 16px; }
+  .statusbar { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 10px; color: var(--faint); font-size: 9px; }
+  .statusbar b { color: var(--muted); font-weight: 500; }
+  .statusbar .dots { letter-spacing: .14em; font-size: 7px; }
+
+  .card { position: relative; background: var(--panel); border: 1px solid var(--line-soft); padding: 15px 14px 13px; overflow: hidden; }
+  .card::before { content: ""; position: absolute; inset: 8px; border: 1px solid rgba(201,164,92,.13); pointer-events: none; z-index: 3; }
+  .cover { position: relative; display: grid; place-items: center; overflow: hidden; border-radius: 3px; background: linear-gradient(135deg, rgba(201,164,92,.16), transparent 55%), linear-gradient(155deg, #2a1e21, #101013 72%); }
+  .cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(0,0,0,.22), transparent 55%); }
+  .cover .mono { font-family: Georgia, serif; color: rgba(233,227,215,.9); letter-spacing: -.05em; line-height: 1; }
+  .cover .cap { position: absolute; left: 9%; bottom: 7%; color: rgba(233,227,215,.5); font-size: 8px; z-index: 1; }
+  .hero-cover { width: 150px; height: 150px; margin: 2px auto 0; outline: 1px solid rgba(201,164,92,.55); outline-offset: 3px; }
+  .hero-cover .mono { font-size: 58px; }
+  .topline { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 11px; color: var(--accent); font-size: 8px; letter-spacing: .13em; text-transform: uppercase; }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 8px; }
+  .bars i { display: block; width: 2px; background: var(--accent); }
+  .bars i:nth-child(1) { height: 4px; } .bars i:nth-child(2) { height: 8px; } .bars i:nth-child(3) { height: 6px; }
+  .hero-title { margin: 6px 0 2px; font-size: 22px; line-height: 1.05; text-align: center; }
+  .hero-artist { margin: 0; font-size: 11.5px; text-align: center; }
+  .hero-meta { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 5px; margin-top: 6px; color: var(--muted); font-size: 8.5px; }
+  .hero-meta .divider { width: 1px; height: 8px; background: var(--line); }
+  .chip { border: 1px solid var(--line); padding: 1px 4px; font-size: 7.5px; }
+  .seek { display: flex; align-items: center; gap: 6px; margin: 10px 3px 0; color: var(--faint); font-size: 7.5px; }
+  .seek-track { position: relative; flex: 1; height: 2px; background: #2a2a30; }
+  .seek-track i { display: block; height: 100%; background: var(--accent); }
+  .seek-track b { position: absolute; top: 50%; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); transform: translate(-50%, -50%); }
+  .controls5 { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 11px; }
+  .round { position: relative; flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: #b7b2a8; line-height: 0; }
+  .round svg { display: block; width: 17px; height: 17px; }
+  .round.play { width: 52px; height: 52px; border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+  .round.play svg { width: 19px; height: 19px; }
+  .round.is-on { border-color: rgba(201,164,92,.65); background: rgba(201,164,92,.08); color: var(--accent); }
+  .round .badge { position: absolute; top: -3px; right: -3px; min-width: 17px; height: 17px; padding: 0 4px; display: grid; place-items: center; border: 2px solid var(--panel); border-radius: 999px; background: var(--accent); color: var(--accent-ink); font-size: 8px; font-weight: 600; line-height: 1; }
+  .share-corner { position: absolute; top: 13px; right: 13px; z-index: 5; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: rgba(11,11,13,.55); color: #d8d2c6; }
+  .share-corner svg { width: 16px; height: 16px; }
+
+  /* ---------- media player comparison ---------- */
+  .compare-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; align-items: start; }
+  .compare-item { min-width: 0; }
+  .compare-label { display: flex; align-items: center; gap: 7px; margin: 0 0 9px 2px; color: var(--muted); font-size: 10px; }
+  .compare-label b { color: var(--ink); font-weight: 500; }
+  .compare-label .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); }
+  .compare-label.is-bad .dot { background: var(--danger); }
+  .compare-label.is-good .dot { background: var(--accent); }
+  .phone.compare { width: 100%; max-width: 286px; margin: 0 auto; padding: 8px; border-radius: 26px; }
+  .phone.compare .screen { border-radius: 19px; height: 488px; }
+  .phone.compare .statusbar { padding: 7px 11px 4px; font-size: 8px; }
+  .phone.compare .statusbar b { color: rgba(255,255,255,.92); }
+
+  .shade-screen { background: radial-gradient(circle at 80% 0%, #2a2635 0, transparent 50%), linear-gradient(165deg, #1a1b22 0%, #0d0e12 70%); display: flex; flex-direction: column; }
+  .shade-panel { flex: 1; margin-top: 2px; padding: 8px 10px 16px; border-top: 1px solid rgba(255,255,255,.08); border-radius: 22px 22px 0 0; background: rgba(15,15,19,.88); }
+  .shade-grabber { width: 34px; height: 3px; margin: 0 auto 11px; border-radius: 999px; background: rgba(255,255,255,.22); }
+  .shade-top { display: flex; justify-content: space-between; align-items: baseline; margin: 0 3px 10px; }
+  .shade-top strong { font-size: 13px; font-weight: 500; }
+  .shade-top span { color: rgba(255,255,255,.45); font-size: 8px; }
+  .shade-empty { margin: 20px 0 0; text-align: center; color: rgba(255,255,255,.32); font-size: 9px; }
+
+  .lock-screen { background: radial-gradient(circle at 22% 13%, rgba(201,164,92,.24), transparent 34%), radial-gradient(circle at 90% 80%, rgba(87,109,162,.44), transparent 44%), linear-gradient(160deg, #17202e 0%, #0d1017 55%, #07080b 100%); display: flex; flex-direction: column; }
+  .lock-clock { padding: 45px 0 0; text-align: center; color: #fff; }
+  .lock-clock .date { margin: 0; color: rgba(255,255,255,.7); font-size: 10px; }
+  .lock-clock .time { margin: 4px 0 0; font-family: Georgia, "Playfair Display", serif; font-size: 58px; line-height: 1; letter-spacing: -.04em; }
+  .lock-spacer { flex: 1; }
+  .lock-bottom { padding: 0 10px 17px; }
+  .lock-hint { margin: 13px auto 0; width: 100px; height: 3px; border-radius: 999px; background: rgba(255,255,255,.3); }
+
+  .sys-media { position: relative; width: 100%; height: 160px; overflow: hidden; border-radius: 19px; color: #fff; box-shadow: 0 10px 24px rgba(0,0,0,.28); }
+  .sys-media-art { position: absolute; inset: -20px; filter: blur(17px) saturate(1.18); transform: scale(1.15); background: radial-gradient(circle at 72% 20%, rgba(110,72,24,.55) 0, transparent 27%), radial-gradient(circle at 20% 80%, rgba(255,255,255,.68) 0, transparent 38%), linear-gradient(132deg, #f8e8bb 0%, #e5b15c 46%, #f6efe1 100%); }
+  .sys-media-art::after { content: "GN"; position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); font-family: Georgia, serif; font-size: 145px; line-height: 1; letter-spacing: -.08em; color: rgba(90,58,18,.82); }
+  .sys-thumb { position: absolute; top: 12px; right: 12px; z-index: 2; display: grid; place-items: center; width: 43px; height: 43px; overflow: hidden; border-radius: 6px; background: linear-gradient(135deg, #f8e8bb, #e5b15c 46%, #f6efe1); color: rgba(90,58,18,.9); font-family: Georgia, serif; font-size: 15px; box-shadow: 0 4px 12px rgba(0,0,0,.25); }
+  .sys-media-content { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 32px 13px 11px; }
+  .sys-title { margin: 0; font-size: 13px; font-weight: 600; line-height: 1.2; }
+  .sys-artist { margin: 2px 0 0; color: rgba(255,255,255,.76); font-size: 9.5px; }
+  .sys-progress { position: relative; height: 2px; margin: 10px 0 0; border-radius: 999px; background: rgba(255,255,255,.3); overflow: hidden; }
+  .sys-progress i { display: block; width: 64%; height: 100%; background: rgba(255,255,255,.92); }
+  .sys-controls { display: flex; align-items: center; justify-content: center; gap: 29px; margin-top: 8px; }
+  .sys-controls svg { display: block; width: 19px; height: 19px; color: #fff; }
+  .sys-play { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  .sys-play svg { width: 18px; height: 18px; color: #101013; }
+
+  /* current: bright cover behind white text */
+  .sys-media.is-before .sys-media-content { background: linear-gradient(180deg, rgba(8,8,10,0) 0%, rgba(8,8,10,.05) 40%, rgba(8,8,10,.12) 100%); }
+  .sys-media.is-before .sys-title { text-shadow: 0 1px 2px rgba(0,0,0,.14); }
+  .sys-media.is-before .sys-progress { background: rgba(255,255,255,.5); }
+  .sys-media.is-before .sys-play { background: rgba(255,255,255,.26); box-shadow: 0 0 0 1px rgba(255,255,255,.34); }
+  .sys-media.is-before .sys-play svg { color: rgba(255,255,255,.92); }
+  .sys-media.is-before .sys-media-content::after { content: "сливается с фоном"; position: absolute; top: -17px; right: 10px; padding: 2px 5px; border-radius: 3px; background: rgba(194,86,75,.88); color: #fff; font-size: 7px; }
+
+  /* proposed: fully opaque near-black card, no bright background */
+  .sys-media.is-after { background: #050507; border: 1px solid rgba(255,255,255,.08); }
+  .sys-media.is-after .sys-media-art { display: none; }
+  .sys-media.is-after::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, #0b0b0e 0%, #050507 58%, #030304 100%); }
+  .sys-media.is-after .sys-media-content { padding-top: 66px; }
+  .sys-media.is-after .sys-title { color: #ffffff; font-weight: 700; }
+  .sys-media.is-after .sys-artist { color: rgba(255,255,255,.72); }
+  .sys-media.is-after .sys-progress { background: rgba(255,255,255,.28); }
+  .sys-media.is-after .sys-progress i { background: #ffffff; }
+  .sys-media.is-after .sys-controls svg { color: #ffffff; }
+  .sys-media.is-after .sys-thumb { border: 1px solid rgba(255,255,255,.2); }
+
+  .compare-notes { margin-top: 22px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .note-card { padding: 14px 16px; border: 1px solid var(--line-soft); background: var(--panel); color: var(--muted); font-size: 11px; line-height: 1.6; }
+  .note-card b { color: var(--ink); font-weight: 500; }
+  .note-card .title { display: block; margin-bottom: 5px; color: var(--accent); font-size: 8.5px; letter-spacing: .14em; text-transform: uppercase; }
+  .note-card.good { border-color: rgba(201,164,92,.3); }
+  .note-card.warn { border-color: rgba(217,119,110,.28); }
+  .contrast-badge { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 3px 7px; border: 1px solid rgba(201,164,92,.34); border-radius: 999px; color: var(--accent); font-size: 9px; }
+  .contrast-badge b { color: #fff; }
+
+  .hitbox-compare { display: flex; flex-wrap: wrap; gap: 22px; }
+  .hitbox-card { width: 320px; max-width: 100%; padding: 14px; border: 1px solid var(--line-soft); border-radius: 14px; background: var(--panel); }
+  .hitbox-stage { position: relative; display: grid; place-items: center; height: 150px; border-radius: 10px; background: #0c0c0f; overflow: hidden; }
+  .hitbox-label { margin: 10px 0 0; font-size: 11px; font-weight: 500; }
+  .hitbox-label.bad { color: var(--danger); }
+  .hitbox-label.good { color: var(--accent); }
+  .hitbox-sub { margin: 3px 0 0; color: var(--muted); font-size: 9.5px; line-height: 1.45; }
+  .hitbox-square { position: absolute; width: 78px; height: 78px; border-radius: 6px; border: 1px solid #5aa7ff; background: rgba(58, 140, 255, 0.32); box-shadow: 0 0 0 1px rgba(58,140,255,.2); }
+  .hitbox-btn { position: relative; z-index: 2; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 1px solid var(--accent); border-radius: 50%; background: var(--accent); color: var(--accent-ink); }
+  .hitbox-btn svg { display: block; width: 19px; height: 19px; }
+  .hitbox-btn.is-pressed { box-shadow: 0 0 0 8px rgba(201,164,92,.2); background: #d8b56c; }
+  .hitbox-ring { position: absolute; width: 68px; height: 68px; border-radius: 50%; border: 1px solid rgba(201,164,92,.35); background: rgba(201,164,92,.1); }
+
+  .choice-box { margin-top: 28px; padding: 16px 18px; border: 1px solid rgba(201,164,92,.3); background: rgba(201,164,92,.05); color: var(--muted); font-size: 11.5px; line-height: 1.7; }
+  .choice-box b { color: var(--ink); font-weight: 500; }
+  .choice-box .title { display: block; margin-bottom: 5px; color: var(--accent); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; }
+
+  @media (max-width: 1100px) { .compare-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .compare-notes { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { body { padding: 24px 14px 48px; } .showcase { margin-top: 34px; } .showcase-head p { margin-left: 0; } .split { grid-template-columns: 1fr; gap: 22px; } }
+  @media (max-width: 480px) { .compare-grid { grid-template-columns: 1fr; } .phone { width: 100%; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 20 9 12l10-8v16Z" fill="currentColor"/><path d="M5 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m5 4 10 8L5 20V4Z" fill="currentColor"/><path d="M19 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7V5Z" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5" width="3.4" height="14" rx="1" fill="currentColor"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="currentColor"/></symbol>
+  <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c4.5 0 6.5 10 11 10H21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m18 14 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 17h3.5c1.6 0 2.9-1.3 4.1-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M13.6 9.2C14.6 8 15.5 7 17 7h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m18 4 3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h9M4 10h9M4 14h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M17 5v10.2a3 3 0 1 1-2-2.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="6" cy="12" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="18" cy="19" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+</svg>
+
+<header class="page-head">
+  <div class="eyebrow">Nova · итоговый макет · 27.12.2026</div>
+  <h1 class="serif">Карточка с «Поделиться» и тёмный медиаплеер</h1>
+  <p>
+    Учтены ответы: текущая карточка остаётся, «Поделиться» — иконка в правом верхнем углу.
+    Для шторки и экрана блокировки вместо полупрозрачного градиента — полностью непрозрачная
+    почти чёрная карточка медиаплеера, чтобы название и кнопки не сливались с фоном даже на солнце.
+    Это макет; код не менял.
+  </p>
+  <div class="decisions">
+    <span>Карточка <b>— текущая</b></span>
+    <span>Поделиться <b>— иконка в правом верхнем углу</b></span>
+    <span>Шторка <b>— полностью тёмная карточка</b></span>
+    <span>Контраст <b>— белый на #050507</b></span>
+    <span>Нажатие <b>— круглая подсветка, без синего квадрата</b></span>
+  </div>
+</header>
+
+<main>
+  <section class="showcase">
+    <div class="showcase-head">
+      <div class="kicker"><span class="num">01</span><h2 class="serif">Карточка: итог</h2></div>
+      <p>Компоновка не меняется: одна обложка, пять кнопок, play по центру. В правом верхнем углу — круглая кнопка «Поделиться»; по нажатию открывается системное меню Android с аудиофайлом текущей песни.</p>
+    </div>
+    <div class="split">
+      <div class="phone">
+        <div class="screen screen-home">
+          <div class="statusbar"><b>20:45</b><span>Воскресенье · 27 декабря</span><span class="dots">● ● ●</span></div>
+          <article class="card">
+            <button class="share-corner" aria-label="Поделиться"><svg><use href="#i-share"/></svg></button>
+            <div class="cover hero-cover"><span class="mono">GN</span><span class="cap">GnH-Music</span></div>
+            <div class="topline"><span class="bars"><i></i><i></i><i></i></span> Продолжить слушать</div>
+            <h3 class="hero-title serif">Рычаг Архимеда</h3>
+            <p class="hero-artist">Norma Tale</p>
+            <div class="hero-meta">
+              <span>GnH-Music</span><span class="divider"></span>
+              <span class="chip">3:25</span><span class="chip">MP3</span>
+            </div>
+            <div class="seek">
+              <span>2:56</span>
+              <span class="seek-track"><i style="width:86%"></i><b style="left:86%"></b></span>
+              <span>3:25</span>
+            </div>
+            <div class="controls5">
+              <button class="round is-on" aria-label="Перемешать"><svg><use href="#i-shuffle"/></svg></button>
+              <button class="round" aria-label="Прошлая"><svg><use href="#i-prev"/></svg></button>
+              <button class="round play" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button>
+              <button class="round" aria-label="Следующая"><svg><use href="#i-next"/></svg></button>
+              <button class="round" aria-label="Очередь"><svg><use href="#i-queue"/></svg><span class="badge">12</span></button>
+            </div>
+          </article>
+        </div>
+      </div>
+      <ul class="notes-list">
+        <li><b>Share:</b> визуально 38 px, зона нажатия 44 px; иконка не перекрывает обложку и бейдж очереди.</li>
+        <li><b>Без подписи:</b> как в выбранном варианте 2; доступность — через <code>aria-label="Поделиться"</code>.</li>
+        <li><b>Действие:</b> отправка аудиофайла текущей песни через системный share sheet Android.</li>
+        <li><b>Остальное не трогаем:</b> обложка 150 px, название, метаданные, прогресс, пять кнопок и play по центру.</li>
+        <li><b>ПК не меняем:</b> изменения только в мобильной версии.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="showcase">
+    <div class="showcase-head">
+      <div class="kicker"><span class="num">02</span><h2 class="serif">Шторка и экран блокировки: было / будет</h2></div>
+      <p>Слева — текущая ситуация: белые название и кнопки на светлой обложке сливаются. Справа — новая карточка медиаплеера: полностью непрозрачный почти чёрный фон, белые название и кнопки, обложка только маленькой миниатюрой. Светлых и полупрозрачных участков за текстом нет.</p>
+    </div>
+    <div class="compare-grid">
+      <div class="compare-item">
+        <div class="compare-label is-bad"><span class="dot"></span><b>Шторка</b> · сейчас</div>
+        <div class="phone compare">
+          <div class="screen shade-screen">
+            <div class="statusbar"><b>20:45</b><span>▾</span></div>
+            <div class="shade-panel">
+              <div class="shade-grabber"></div>
+              <div class="shade-top"><strong>Уведомления</strong><span>27 декабря</span></div>
+              <div class="sys-media is-before">
+                <div class="sys-media-art"></div>
+                <div class="sys-thumb">GN</div>
+                <div class="sys-media-content">
+                  <p class="sys-title">Рычаг Архимеда</p>
+                  <p class="sys-artist">Norma Tale</p>
+                  <div class="sys-progress"><i></i></div>
+                  <div class="sys-controls">
+                    <svg><use href="#i-prev"/></svg>
+                    <span class="sys-play"><svg><use href="#i-pause"/></svg></span>
+                    <svg><use href="#i-next"/></svg>
+                  </div>
+                </div>
+              </div>
+              <div class="shade-empty">Других уведомлений нет</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-item">
+        <div class="compare-label is-good"><span class="dot"></span><b>Шторка</b> · будет</div>
+        <div class="phone compare">
+          <div class="screen shade-screen">
+            <div class="statusbar"><b>20:45</b><span>▾</span></div>
+            <div class="shade-panel">
+              <div class="shade-grabber"></div>
+              <div class="shade-top"><strong>Уведомления</strong><span>27 декабря</span></div>
+              <div class="sys-media is-after">
+                <div class="sys-thumb">GN</div>
+                <div class="sys-media-content">
+                  <p class="sys-title">Рычаг Архимеда</p>
+                  <p class="sys-artist">Norma Tale</p>
+                  <div class="sys-progress"><i></i></div>
+                  <div class="sys-controls">
+                    <svg><use href="#i-prev"/></svg>
+                    <span class="sys-play"><svg><use href="#i-pause"/></svg></span>
+                    <svg><use href="#i-next"/></svg>
+                  </div>
+                </div>
+              </div>
+              <div class="shade-empty">Других уведомлений нет</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-item">
+        <div class="compare-label is-bad"><span class="dot"></span><b>Локскрин</b> · сейчас</div>
+        <div class="phone compare">
+          <div class="screen lock-screen">
+            <div class="statusbar"><b>20:45</b><span>▾</span></div>
+            <div class="lock-clock">
+              <p class="date">Воскресенье, 27 декабря</p>
+              <p class="time">20:45</p>
+            </div>
+            <div class="lock-spacer"></div>
+            <div class="lock-bottom">
+              <div class="sys-media is-before">
+                <div class="sys-media-art"></div>
+                <div class="sys-thumb">GN</div>
+                <div class="sys-media-content">
+                  <p class="sys-title">Рычаг Архимеда</p>
+                  <p class="sys-artist">Norma Tale</p>
+                  <div class="sys-progress"><i></i></div>
+                  <div class="sys-controls">
+                    <svg><use href="#i-prev"/></svg>
+                    <span class="sys-play"><svg><use href="#i-pause"/></svg></span>
+                    <svg><use href="#i-next"/></svg>
+                  </div>
+                </div>
+              </div>
+              <div class="lock-hint"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="compare-item">
+        <div class="compare-label is-good"><span class="dot"></span><b>Локскрин</b> · будет</div>
+        <div class="phone compare">
+          <div class="screen lock-screen">
+            <div class="statusbar"><b>20:45</b><span>▾</span></div>
+            <div class="lock-clock">
+              <p class="date">Воскресенье, 27 декабря</p>
+              <p class="time">20:45</p>
+            </div>
+            <div class="lock-spacer"></div>
+            <div class="lock-bottom">
+              <div class="sys-media is-after">
+                <div class="sys-thumb">GN</div>
+                <div class="sys-media-content">
+                  <p class="sys-title">Рычаг Архимеда</p>
+                  <p class="sys-artist">Norma Tale</p>
+                  <div class="sys-progress"><i></i></div>
+                  <div class="sys-controls">
+                    <svg><use href="#i-prev"/></svg>
+                    <span class="sys-play"><svg><use href="#i-pause"/></svg></span>
+                    <svg><use href="#i-next"/></svg>
+                  </div>
+                </div>
+              </div>
+              <div class="lock-hint"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="compare-notes">
+      <div class="note-card good">
+        <span class="title">Что меняется</span>
+        Вместо фоновой обложки — <b>непрозрачный фон #050507</b> на всю карточку. Название и исполнитель — чистый белый и светло-серый, кнопки prev / play / next — белые, play — плотный белый круг с тёмной иконкой (больше не сливается с блоком), прогресс — белый. Обложка остаётся только миниатюрой 43×43 справа сверху.
+        <div class="contrast-badge"><b>≈ 20:1</b> контраст белого на #050507</div>
+      </div>
+      <div class="note-card">
+        <span class="title">Почему так, а не градиент</span>
+        Полупрозрачный градиент оставлял светлые участки и блики — на солнце они всё равно мешали. Полностью тёмная карточка убирает светлый фон из-под текста и кнопок совсем; это максимальный контраст, который можно дать без изменения системного шрифта и размеров кнопок.
+      </div>
+      <div class="note-card warn">
+        <span class="title">Как это будет сделано</span>
+        Шторку и локскрин рисует оболочка телефона. Nova будет передавать в медиасессию и уведомление <b>специально подготовленную тёмную обложку</b> (чёрный фон + маленькая обложка) и тёмный вариант уведомления, а в самом приложении оставит оригинальную обложку. После сборки обязательно проверю на реальном телефоне; если HyperOS всё равно подставит свой светлый фон, переключусь на собственный тёмный вариант уведомления.
+      </div>
+    </div>
+  </section>
+
+  <section class="showcase">
+    <div class="showcase-head">
+      <div class="kicker"><span class="num">03</span><h2 class="serif">Синяя подсветка хитбокса круглых кнопок</h2></div>
+      <p>Вторая проблема: при нажатии на круглую кнопку подсвечивается синий квадрат по всей площади хитбокса. Убираем его и заменяем круглой подсветкой, которая не выходит за пределы кнопки.</p>
+    </div>
+    <div class="hitbox-compare">
+      <div class="hitbox-card">
+        <div class="hitbox-stage">
+          <span class="hitbox-square"></span>
+          <button class="hitbox-btn" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button>
+        </div>
+        <p class="hitbox-label bad">Сейчас: синий квадрат на весь хитбокс</p>
+        <p class="hitbox-sub">Стандартная подсветка Android WebView — прямоугольник, даже если сама кнопка круглая.</p>
+      </div>
+      <div class="hitbox-card">
+        <div class="hitbox-stage">
+          <span class="hitbox-ring"></span>
+          <button class="hitbox-btn is-pressed" aria-label="Пауза"><svg><use href="#i-pause"/></svg></button>
+        </div>
+        <p class="hitbox-label good">Будет: круглая подсветка, квадрата нет</p>
+        <p class="hitbox-sub">Хитбокс остаётся 44×44 для удобного нажатия, но визуальная реакция — только круг или кольцо.</p>
+      </div>
+      <ul class="notes-list" style="padding-top: 0; max-width: 430px;">
+        <li><b>Где исправим:</b> все круглые кнопки Nova на телефоне — главная карточка, мини-плеер, Now Playing и очередь.</li>
+        <li><b>Как:</b> отключаем стандартный синий tap-highlight и рисуем собственное состояние нажатия по кругу (лёгкое затемнение/кольцо), не выходящее за пределы кнопки.</li>
+        <li><b>Если квадрат в системной шторке:</b> стиль нажатия там задаёт HyperOS. В своём тёмном варианте уведомления сможем задать круглую подсветку; проверим на телефоне.</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="choice-box">
+    <span class="title">Подтверждение перед кодом</span>
+    <b>Карточка:</b> текущая + иконка «Поделиться» в правом верхнем углу — уже зафиксировано.<br>
+    <b>Шторка и локскрин:</b> подтверди вариант «полностью тёмная карточка» (пример «будет» выше), где и кнопка паузы контрастная. Если хочешь ещё строже — можно сделать фон чисто чёрным <b>#000000</b> и убрать миниатюру обложки из шторки совсем.<br>
+    <b>Круглые кнопки:</b> убираем синий квадрат подсветки и делаем круглую реакцию на нажатие.
+  </div>
+</main>
+
+<div class="notes">
+  <b>Что уже понятно:</b> только мобильная версия; share отправляет аудиофайл текущей песни; в шторке и на локскрине важны название и кнопки prev / play / next; у круглых кнопок не должно быть синего квадрата хитбокса. Код пока не менял.
+</div>
+</body>
+</html>

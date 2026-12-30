@@ -107,3 +107,50 @@ mockup:
   so the touch-specific sheet was exercised in Chromium with touch pointer
   events and the `sheet` variant was opened directly for the visual check.
 
+## Follow-up 2026-12-27: card share, dark system media player, round tap feedback
+
+**Mockup:** `docs/design/2026-12-27-mobile-card-share-dark-media-player.html`
+
+### Changes
+
+- Mobile home card: a 44 px round “Поделиться” button is pinned to the
+  top-right of `.home-hero` (hidden on desktop). It calls
+  `shareTrackFiles([hero.id])`, so the current hero track is sent through
+  Android’s system share sheet without opening Library.
+- Android WebView tap feedback: global `-webkit-tap-highlight-color:
+  transparent`, plus circular `:active` states for round controls while
+  keeping their 44×44 hitboxes. Focus outline is suppressed only for
+  non-keyboard focus.
+- System media player (notification shade / lock screen):
+  - `MediaArtwork.kt` builds a wide opaque `#050507` canvas (1024×576) with a
+    small cover thumbnail in the top-right, cached in `cacheDir/nova-media-art`.
+    Non-current queue items get a 64×64 near-black fallback.
+  - `NovaAudioController` passes the dark artwork via
+    `MediaMetadata.setArtworkData(...)` and replaces the current queue item’s
+    metadata on transitions, so native next/prev never shows a bright default
+    background.
+  - The top-right tile has a light cool backing plate (`#D2D8F0`) that is part
+    of the artwork palette (left half stays near-black, right 40% contains the
+    light swatch). MIUI builds its media card text/icon colours from that
+    palette; this forces near-white primary text/icons with high contrast on
+    colourful covers and on no-cover placeholder tracks.
+
+### Verification
+
+- `npm.cmd run build:web` and Tauri Android release build pass; signed APK
+  installed on POCO `21121210G` (`7ac47954`).
+- Phone screenshots: notification shade and lock screen show a dark opaque
+  media card with readable title, artist, prev/play/pause/next and times;
+  primary title/controls are near-white (`#C8D8F8` / `#D0D8F0`), contrast
+  ≥ 8:1 on the visible card background, artist/times ≥ 4.5:1. Verified with a
+  colourful cover track, a no-cover placeholder track and a dark-cover track.
+- Media key tests (`cmd media_session dispatch next/previous/play/pause`) keep
+  playback advancing after item transitions; metadata/artwork update follows.
+- On-device user check: tapping the card share button opens the Android share
+  sheet with the current track; holding round controls shows round feedback
+  with no blue square.
+- Signing note: the old local `nova-release.jks` was lost when the environment
+  worktree was reset; a new local keystore (same alias/DN/password) was created
+  and the app reinstalled on the test device. App data on the test phone was
+  reset with the user’s approval.
+

@@ -26,6 +26,7 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -46,11 +47,20 @@ select {
 
 button {
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 button:disabled {
   cursor: default;
   opacity: 0.45;
+}
+
+/* Android WebView paints a blue rectangle over the whole hitbox on tap.
+   Keep the hitbox, but draw round pressed feedback on the controls instead. */
+button:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
 }
 
 a {
@@ -750,6 +760,81 @@ p {
 
 .hero-actions-compact {
   display: none;
+}
+
+.hero-share-button {
+  display: none;
+}
+
+.hero-share-circle {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: rgba(11, 11, 13, 0.55);
+  color: #d8d2c6;
+  transition:
+    background-color 100ms ease,
+    border-color 100ms ease,
+    color 100ms ease,
+    transform 100ms ease,
+    box-shadow 100ms ease;
+}
+
+.hero-share-circle svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* Round press states: visual feedback stays inside the circular control. */
+.hero-action,
+.play-hero,
+.icon-button,
+.play-button,
+.now-play {
+  transition:
+    background-color 100ms ease,
+    border-color 100ms ease,
+    color 100ms ease,
+    transform 100ms ease,
+    box-shadow 100ms ease;
+}
+
+.hero-action:active {
+  background: rgba(201, 164, 92, 0.16);
+  border-color: rgba(201, 164, 92, 0.55);
+  color: var(--accent);
+  box-shadow: 0 0 0 5px rgba(201, 164, 92, 0.12);
+  transform: scale(0.94);
+}
+
+.play-hero:active {
+  background: #d8b56c;
+  box-shadow: 0 0 0 8px rgba(201, 164, 92, 0.2);
+  transform: scale(0.97);
+}
+
+.hero-share-button:active .hero-share-circle {
+  background: rgba(201, 164, 92, 0.14);
+  border-color: rgba(201, 164, 92, 0.55);
+  color: var(--accent);
+  box-shadow: 0 0 0 5px rgba(201, 164, 92, 0.12);
+  transform: scale(0.96);
+}
+
+.icon-button:active {
+  background: #1c1c21;
+  color: var(--ink);
+}
+
+.play-button:active,
+.now-play:active {
+  background: #d8b56c;
+  box-shadow: 0 0 0 8px rgba(201, 164, 92, 0.2);
+  transform: scale(0.96);
 }
 
 .play-hero {
@@ -7761,6 +7846,21 @@ body {
     align-items: center;
     padding: 14px 14px 12px;
     text-align: center;
+  }
+
+  .home-hero .hero-share-button {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 6;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
   }
 
   .home-hero .home-hero-art {

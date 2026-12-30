@@ -4,6 +4,7 @@ import {
   ListMusic,
   Pause,
   Play,
+  Share2,
   Shuffle,
   SkipBack,
   SkipForward,
@@ -20,6 +21,7 @@ import {
   trackCountLabel,
 } from "../lib/format";
 import { errorText } from "../lib/errors";
+import { shareTrackFiles } from "../lib/share";
 import { pickFolder } from "../lib/tauri";
 import { isAndroid } from "../lib/platform";
 import { groupAlbums, useLibraryStore, visibleTracks } from "../store/library";
@@ -320,6 +322,21 @@ export function Home() {
 
       {hero ? (
         <section className="home-hero">
+          <button
+            type="button"
+            className="hero-share-button"
+            onClick={() => {
+              void shareTrackFiles([hero.id]).catch((error) =>
+                notify(errorText(error), "error"),
+              );
+            }}
+            aria-label="Поделиться"
+            title="Поделиться"
+          >
+            <span className="hero-share-circle">
+              <Share2 size={16} />
+            </span>
+          </button>
           <div className="home-hero-art">
             <Cover track={hero} className="hero-cover" />
           </div>

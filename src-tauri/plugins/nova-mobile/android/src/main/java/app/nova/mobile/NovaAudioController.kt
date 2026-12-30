@@ -16,6 +16,7 @@ class NovaAudioController(private val context: Context) {
     private var controller: MediaController? = null
     private val pending = mutableListOf<(MediaController) -> Unit>()
     private var items: List<AudioItemArg> = emptyList()
+    private var decoratedIndex = -1
     private var volume = 0.78f
     private var muted = false
     private var repeatMode = "off"
@@ -29,8 +30,19 @@ class NovaAudioController(private val context: Context) {
         future.addListener(
             {
                 try {
-                    controller = future.get()
-                    pending.forEach { it(controller!!) }
+                    val connected = future.get()
+                    controller = connected
+                    connected.addListener(
+                        object : Player.Listener {
+                            override fun onMediaItemTransition(
+                                mediaItem: MediaItem?,
+                                reason: Int,
+                            ) {
+                                decorateCurrent(connected)
+                            }
+                        },
+                    )
+                    pending.forEach { it(connected) }
                     pending.clear()
                 } catch (error: Exception) {
                     android.util.Log.e("NovaAudio", "MediaController failed", error)
@@ -49,10 +61,47 @@ class NovaAudioController(private val context: Context) {
         }
     }
 
+    private fun metadata(
+        item: AudioItemArg,
+        artwork: ByteArray,
+    ): MediaMetadata {
+        return MediaMetadata.Builder()
+            .setTitle(item.title)
+            .setArtist(item.artist)
+            .setAlbumTitle(item.album)
+            .setArtworkData(artwork, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
+            .build()
+    }
+
+    private fun mediaItem(
+        item: AudioItemArg,
+        artwork: ByteArray,
+    ): MediaItem {
+        return MediaItem.Builder()
+            .setMediaId(item.id.toString())
+            .setUri(Uri.fromFile(File(item.uri)))
+            .setMediaMetadata(metadata(item, artwork))
+            .build()
+    }
+
+    private fun decorateCurrent(player: MediaController) {
+        val index = player.currentMediaItemIndex
+        if (index < 0 || index > items.lastIndex || index == decoratedIndex) return
+        val item = items[index]
+        val currentItem = player.currentMediaItem ?: return
+        decoratedIndex = index
+        val artwork = MediaArtwork.forTrack(context, item.id, item.artworkPath)
+        val updated = currentItem.buildUpon()
+            .setMediaMetadata(metadata(item, artwork))
+            .build()
+        player.replaceMediaItem(index, updated)
+    }
+
     fun setQueue(args: AudioQueueArgs) {
         items = args.items.toList()
         repeatMode = args.repeat
         if (items.isEmpty()) {
+            decoratedIndex = -1
             withController {
                 it.clearMediaItems()
                 it.stop()
@@ -60,24 +109,25 @@ class NovaAudioController(private val context: Context) {
             return
         }
 
-        val mediaItems = items.map { item ->
-            val metadata = MediaMetadata.Builder()
-                .setTitle(item.title)
-                .setArtist(item.artist)
-                .setAlbumTitle(item.album)
-            val artwork = item.artworkPath
-            if (!artwork.isNullOrBlank() && File(artwork).isFile) {
-                metadata.setArtworkUri(Uri.fromFile(File(artwork)))
-            }
-            MediaItem.Builder()
-                .setMediaId(item.id.toString())
-                .setUri(Uri.fromFile(File(item.uri)))
-                .setMediaMetadata(metadata.build())
-                .build()
+        val startIndex = args.startIndex.coerceIn(0, items.lastIndex)
+        val fallback = MediaArtwork.fallback(context)
+        val currentArtwork = MediaArtwork.forTrack(
+            context,
+            items[startIndex].id,
+            items[startIndex].artworkPath,
+        )
+        val mediaItems = items.mapIndexed { index, item ->
+            // Only the current item pays for the full dark cover bitmap. Every
+            // other item carries a tiny near-black image so a native next/prev
+            // never shows system UI with an unreadable light background.
+            mediaItem(
+                item,
+                if (index == startIndex) currentArtwork else fallback,
+            )
         }
 
         withController { player ->
-            val startIndex = args.startIndex.coerceIn(0, mediaItems.lastIndex)
+            decoratedIndex = startIndex
             player.setMediaItems(mediaItems, startIndex, args.positionMs.coerceAtLeast(0))
             player.repeatMode = repeatMode(args.repeat)
             player.prepare()
