@@ -19,6 +19,7 @@ interface LibraryState {
   scan: () => Promise<void>;
   setScanProgress: (progress: ScanProgress | null) => void;
   addFolder: (path: string) => Promise<void>;
+  ensureFolders: (paths: string[]) => Promise<void>;
   removeFolder: (id: number) => Promise<void>;
   createPlaylist: (name: string) => Promise<Playlist | null>;
   renamePlaylist: (id: number, name: string) => Promise<void>;
@@ -135,6 +136,19 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
     } catch (error) {
       set({ error: error instanceof Error ? error.message : String(error) });
       useUiStore.getState().notify("Не удалось добавить папку", "error");
+    }
+  },
+
+  ensureFolders: async (paths) => {
+    try {
+      const before = get().folders.length;
+      const snapshot = await api.ensureFolders(paths);
+      set(applySnapshot(snapshot));
+      if (snapshot.folders.length > before) {
+        await get().scan();
+      }
+    } catch (error) {
+      set({ error: error instanceof Error ? error.message : String(error) });
     }
   },
 
@@ -372,11 +386,11 @@ export const useLibraryStore = create<LibraryState>((set, get) => ({
 }));
 
 export function visibleTracks(tracks: Track[]): Track[] {
-  return tracks.filter((track) => !track.missing);
+  return tracks.filter((track) => !track.missing && track.mediaType !== "book");
 }
 
 export function favoriteTracks(tracks: Track[]): Track[] {
-  return tracks.filter((track) => track.favorite && !track.missing);
+  return visibleTracks(tracks).filter((track) => track.favorite);
 }
 
 export interface DuplicateTrackGroup {

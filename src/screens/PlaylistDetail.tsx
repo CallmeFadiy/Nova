@@ -28,7 +28,6 @@ export function PlaylistDetail() {
   const removeFromPlaylist = useLibraryStore((state) => state.removeFromPlaylist);
   const reorderPlaylist = useLibraryStore((state) => state.reorderPlaylist);
   const setContext = usePlayerStore((state) => state.setContext);
-  const enableShuffle = usePlayerStore((state) => state.enableShuffle);
   const notify = useUiStore((state) => state.notify);
   const openShareTracks = useUiStore((state) => state.openShareTracks);
   const confirm = useConfirmStore((state) => state.confirm);
@@ -62,12 +61,12 @@ export function PlaylistDetail() {
       notify("В плейлисте пока нет треков", "info");
       return;
     }
-    if (shuffled) enableShuffle();
     setContext(
       playlistTracks.map((track) => track.id),
       playlistTracks[0].id,
       `Плейлист «${playlist.name}»`,
       true,
+      shuffled,
     );
   };
 

@@ -3,8 +3,12 @@ package app.nova.mobile
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -20,6 +24,14 @@ class NovaAudioController(private val context: Context) {
     private var volume = 0.78f
     private var muted = false
     private var repeatMode = "off"
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var sleepTimerRunnable: Runnable? = null
+
+    private fun restoreVolume() {
+        withController { player ->
+            player.volume = if (muted) 0f else volume
+        }
+    }
 
     init {
         val token = SessionToken(
@@ -163,6 +175,53 @@ class NovaAudioController(private val context: Context) {
     fun setRepeat(mode: String) {
         repeatMode = mode
         withController { it.repeatMode = repeatMode(mode) }
+    }
+
+    fun setSpeed(value: Double) {
+        val speed = value.coerceIn(0.5, 2.0).toFloat()
+        withController { it.playbackParameters = PlaybackParameters(speed) }
+    }
+
+    fun setSleepTimer(remainingMs: Long, fadeMs: Long) {
+        cancelSleepTimer()
+        val total = remainingMs.coerceAtLeast(0L)
+        val fade = fadeMs.coerceAtLeast(0L).coerceAtMost(total)
+        val startedAt = SystemClock.elapsedRealtime()
+        val runnable = object : Runnable {
+            override fun run() {
+                val player = controller
+                if (player == null) {
+                    sleepTimerRunnable = null
+                    return
+                }
+                val elapsed = SystemClock.elapsedRealtime() - startedAt
+                if (elapsed >= total) {
+                    sleepTimerRunnable = null
+                    NovaPlaybackService.onUserPause()
+                    player.pause()
+                    player.volume = if (muted) 0f else volume
+                    return
+                }
+                if (fade > 0L && elapsed >= total - fade) {
+                    val remaining = (total - elapsed).toFloat() / fade.toFloat()
+                    val level = remaining.coerceIn(0f, 1f)
+                    player.volume = (if (muted) 0f else volume) * level
+                }
+                mainHandler.postDelayed(this, 100L)
+            }
+        }
+        sleepTimerRunnable = runnable
+        if (total == 0L) {
+            runnable.run()
+        } else {
+            mainHandler.postDelayed(runnable, 100L)
+        }
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerRunnable?.let { mainHandler.removeCallbacks(it) }
+        sleepTimerRunnable = null
+        restoreVolume()
     }
 
     fun state(): JSObject {

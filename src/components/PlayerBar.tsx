@@ -1,4 +1,6 @@
 import {
+  Bookmark as BookmarkIcon,
+  Clock,
   Heart,
   ListMusic,
   Pause,
@@ -14,20 +16,31 @@ import {
   VolumeX,
 } from "lucide-react";
 import type { CSSProperties } from "react";
+import {
+  currentBookPlaybackInfo,
+  resumeOrStartBook,
+  stepChapter,
+} from "../lib/bookPlayback";
+import { groupBooks } from "../lib/books";
 import { formatDuration } from "../lib/format";
+import { useBooksStore } from "../store/books";
 import { useLibraryStore } from "../store/library";
+import { useModeStore } from "../store/mode";
 import { useCurrentTrack, usePlayerStore } from "../store/player";
 import { useUiStore } from "../store/ui";
 import { Cover } from "./Cover";
 
 export function PlayerBar() {
   const current = useCurrentTrack();
+  const tracks = useLibraryStore((state) => state.tracks);
+  const mode = useModeStore((state) => state.mode);
+  const activeKind = usePlayerStore((state) => state.activeKind);
+  const currentId = usePlayerStore((state) => state.currentId);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const positionMs = usePlayerStore((state) => state.positionMs);
   const durationMs = usePlayerStore((state) => state.durationMs);
   const volume = usePlayerStore((state) => state.volume);
   const muted = usePlayerStore((state) => state.muted);
-  const shuffle = usePlayerStore((state) => state.shuffle);
   const repeat = usePlayerStore((state) => state.repeat);
   const togglePlay = usePlayerStore((state) => state.togglePlay);
   const next = usePlayerStore((state) => state.next);
@@ -39,38 +52,99 @@ export function PlayerBar() {
   const cycleRepeat = usePlayerStore((state) => state.cycleRepeat);
   const toggleFavorite = useLibraryStore((state) => state.toggleFavorite);
   const setNowPlayingOpen = useUiStore((state) => state.setNowPlayingOpen);
+  const setBookPlayerOpen = useUiStore((state) => state.setBookPlayerOpen);
   const openLyrics = useUiStore((state) => state.openLyrics);
   const queueOpen = useUiStore((state) => state.queueOpen);
   const setQueueOpen = useUiStore((state) => state.setQueueOpen);
   const setEqualizerOpen = useUiStore((state) => state.setEqualizerOpen);
+  const speed = useBooksStore((state) => state.speed);
+  const timer = useBooksStore((state) => state.timer);
 
+  const booksMode = mode === "books";
+  const bookInfo =
+    booksMode && activeKind === "book"
+      ? currentBookPlaybackInfo(tracks, currentId, positionMs)
+      : null;
+  const book = bookInfo?.book ?? null;
+  const chapter = bookInfo?.chapter ?? null;
+  const chapterIndex = bookInfo?.chapterIndex ?? 0;
+  const displayTrack = booksMode ? (book?.coverTrack ?? null) : current;
+  const playing = isPlaying;
+  const canPlay = booksMode ? Boolean(book) : Boolean(current);
   const duration = durationMs || current?.durationMs || 0;
   const progress = duration > 0 ? (positionMs / duration) * 100 : 0;
+  const title = booksMode
+    ? chapter
+      ? `Глава ${chapterIndex + 1} · ${chapter.title}`
+      : "Аудиокнига не выбрана"
+    : (current?.title ?? "Ничего не играет");
+  const subtitle = booksMode
+    ? book
+      ? `${book.title}${book.author ? ` · ${book.author}` : ""} · ${speed}×${
+          timer ? ` · таймер ${timer.label}` : ""
+        }`
+      : "Откройте книгу в разделе «Книги»"
+    : current
+      ? `${current.artist} · ${current.album}`
+      : "Выберите трек в библиотеке";
+
+  const openPlayer = () => {
+    if (booksMode) {
+      setBookPlayerOpen(true);
+      return;
+    }
+    if (current) setNowPlayingOpen(true);
+  };
+
+  const handlePlay = () => {
+    if (booksMode) {
+      if (book) {
+        togglePlay();
+        return;
+      }
+      const first = groupBooks(tracks)[0];
+      if (first) resumeOrStartBook(first);
+      return;
+    }
+    togglePlay();
+  };
+
+  const handlePrev = () => {
+    if (booksMode) {
+      if (book) stepChapter(book, -1, true);
+      return;
+    }
+    prev();
+  };
+
+  const handleNext = () => {
+    if (booksMode) {
+      if (book) stepChapter(book, 1, true);
+      return;
+    }
+    next(false);
+  };
 
   return (
-    <footer className="player-bar">
+    <footer className={`player-bar${booksMode ? " is-books-mode" : ""}`}>
       <div className="player-track">
         <button
           className="player-cover-button"
-          onClick={() => current && setNowPlayingOpen(true)}
+          onClick={openPlayer}
           aria-label="Открыть сейчас играет"
         >
-          <Cover track={current} className="player-cover" />
+          <Cover track={displayTrack} className="player-cover" />
         </button>
         <button
           className="player-track-text"
-          onClick={() => current && setNowPlayingOpen(true)}
-          disabled={!current}
+          onClick={openPlayer}
+          disabled={!canPlay}
           aria-label="Открыть сейчас играет"
         >
-          <strong>{current?.title ?? "Ничего не играет"}</strong>
-          <span>
-            {current
-              ? `${current.artist} · ${current.album}`
-              : "Выберите трек в библиотеке"}
-          </span>
+          <strong>{title}</strong>
+          <span>{subtitle}</span>
         </button>
-        {current ? (
+        {!booksMode && current ? (
           <button
             className={`icon-button heart-button${current.favorite ? " is-favorite" : ""}`}
             onClick={() => void toggleFavorite(current.id)}
@@ -89,28 +163,29 @@ export function PlayerBar() {
       <div className="player-center">
         <div className="player-controls">
           <button
-            className={`icon-button control-small${shuffle ? " is-active" : ""}`}
+            className="icon-button control-small"
             onClick={reshuffle}
             title="Перемешать заново"
             aria-label="Перемешать заново"
+            style={booksMode ? { display: "none" } : undefined}
           >
             <Shuffle size={15} />
           </button>
           <button
             className="icon-button control"
-            onClick={prev}
-            title="Предыдущий трек"
-            aria-label="Предыдущий трек"
+            onClick={handlePrev}
+            title={booksMode ? "Предыдущая глава" : "Предыдущий трек"}
+            aria-label={booksMode ? "Предыдущая глава" : "Предыдущий трек"}
           >
             <SkipBack size={17} fill="currentColor" />
           </button>
           <button
             className="play-button"
-            onClick={togglePlay}
+            onClick={handlePlay}
             title={isPlaying ? "Пауза" : "Играть"}
             aria-label={isPlaying ? "Пауза" : "Играть"}
           >
-            {isPlaying ? (
+            {playing ? (
               <Pause size={17} fill="currentColor" />
             ) : (
               <Play size={17} fill="currentColor" className="play-icon" />
@@ -118,9 +193,9 @@ export function PlayerBar() {
           </button>
           <button
             className="icon-button control"
-            onClick={() => next(false)}
-            title="Следующий трек"
-            aria-label="Следующий трек"
+            onClick={handleNext}
+            title={booksMode ? "Следующая глава" : "Следующий трек"}
+            aria-label={booksMode ? "Следующая глава" : "Следующий трек"}
           >
             <SkipForward size={17} fill="currentColor" />
           </button>
@@ -135,6 +210,7 @@ export function PlayerBar() {
                   : "Повтор выключен"
             }
             aria-label="Режим повтора"
+            style={booksMode ? { display: "none" } : undefined}
           >
             {repeat === "one" ? <Repeat1 size={15} /> : <Repeat size={15} />}
           </button>
@@ -185,23 +261,36 @@ export function PlayerBar() {
             {Math.round((muted ? 0 : volume) * 100)}%
           </span>
         </div>
-        <button
-          className="icon-button"
-          onClick={() => current && openLyrics(current.id)}
-          disabled={!current}
-          title="Текст песни"
-          aria-label="Текст песни"
-        >
-          <ScrollText size={16} />
-        </button>
-        <button
-          className="icon-button"
-          onClick={() => setEqualizerOpen(true)}
-          title="Эквалайзер"
-          aria-label="Эквалайзер"
-        >
-          <SlidersHorizontal size={16} />
-        </button>
+        {!booksMode ? (
+          <>
+            <button
+              className="icon-button"
+              onClick={() => current && openLyrics(current.id)}
+              disabled={!current}
+              title="Текст песни"
+              aria-label="Текст песни"
+            >
+              <ScrollText size={16} />
+            </button>
+            <button
+              className="icon-button"
+              onClick={() => setEqualizerOpen(true)}
+              title="Эквалайзер"
+              aria-label="Эквалайзер"
+            >
+              <SlidersHorizontal size={16} />
+            </button>
+          </>
+        ) : (
+          <button
+            className="icon-button"
+            onClick={() => setBookPlayerOpen(true)}
+            title="Таймер и скорость"
+            aria-label="Таймер и скорость"
+          >
+            {timer ? <Clock size={16} /> : <BookmarkIcon size={16} />}
+          </button>
+        )}
         <button
           className={`icon-button${queueOpen ? " is-active" : ""}`}
           onClick={() => setQueueOpen(!queueOpen)}

@@ -48,3 +48,14 @@ class AudioEqArgs {
     var bands: Array<Double> = emptyArray()
     var preamp: Double = 0.0
 }
+
+@InvokeArg
+class AudioSpeedArgs {
+    var speed: Double = 1.0
+}
+
+@InvokeArg
+class AudioSleepArgs {
+    var remainingMs: Long = 0
+    var fadeMs: Long = 0
+}

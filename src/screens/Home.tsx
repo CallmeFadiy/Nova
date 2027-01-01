@@ -48,7 +48,6 @@ export function Home() {
   const previousTrack = usePlayerStore((state) => state.previousTrack);
   const order = usePlayerStore((state) => state.order);
   const currentId = usePlayerStore((state) => state.currentId);
-  const shuffle = usePlayerStore((state) => state.shuffle);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
   const positionMs = usePlayerStore((state) => state.positionMs);
   const durationMs = usePlayerStore((state) => state.durationMs);
@@ -114,19 +113,16 @@ export function Home() {
   const shuffleHero = () => {
     if (!hero) return;
     if (heroIsCurrent) {
-      // Every press builds a brand-new order; the current track keeps playing
-      // at a random position in it.
+      // One-shot shuffle: build a new order and jump to a new track.
       reshuffle();
       return;
     }
 
-    // Nothing is playing yet: start the library from a random track and then
-    // shuffle the whole queue, including that track.
+    // Nothing is playing yet: start the library from a random track.
     const ids = visible.map((track) => track.id);
     if (ids.length === 0) return;
     const start = ids[Math.floor(Math.random() * ids.length)];
-    setContext(ids, start, "Перемешать", true);
-    reshuffle();
+    setContext(ids, start, "Перемешать", true, true);
   };
 
   const playLibrary = () => {
@@ -155,9 +151,7 @@ export function Home() {
     <>
       {compact ? (
         <button
-          className={`hero-action hero-shuffle-button${
-            shuffle ? " is-active" : ""
-          }`}
+          className="hero-action hero-shuffle-button"
           onClick={shuffleHero}
           aria-label="Перемешать заново"
           title="Перемешать заново"
@@ -208,9 +202,7 @@ export function Home() {
         </button>
       ) : (
         <button
-          className={`hero-action hero-shuffle-button${
-            shuffle ? " is-active" : ""
-          }`}
+          className="hero-action hero-shuffle-button"
           onClick={shuffleHero}
           aria-label="Перемешать заново"
           title="Перемешать заново"
@@ -310,9 +302,10 @@ export function Home() {
         </div>
         <div className="head-actions">
           <button
-            className={`icon-button${shuffle ? " is-active" : ""}`}
-            onClick={reshuffle}
+            className="icon-button"
+            onClick={shuffleHero}
             title="Перемешать заново"
+            aria-label="Перемешать заново"
           >
             <Shuffle size={17} />
           </button>

@@ -1,11 +1,19 @@
-import { Disc3, Download, Home, Library, Settings } from "lucide-react";
+import {
+  Compass,
+  Download,
+  Home,
+  Layers,
+  Library,
+  Settings,
+} from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useUiStore } from "../store/ui";
 
 const ITEMS = [
   { to: "/", label: "Главная", icon: Home, end: true },
   { to: "/library", label: "Библиотека", icon: Library },
-  { to: "/albums", label: "Альбомы", icon: Disc3 },
+  { to: "/collections", label: "Коллекции", icon: Layers },
+  { to: "/discovery", label: "Discovery", icon: Compass },
   { to: "/downloads", label: "Загрузки", icon: Download },
   { to: "/settings", label: "Настройки", icon: Settings },
 ];
@@ -25,7 +33,7 @@ export function MobileNav() {
             `mobile-nav-item${isActive ? " is-active" : ""}`
           }
         >
-          <item.icon size={19} strokeWidth={1.7} />
+          <item.icon size={18} strokeWidth={1.7} />
           <span>{item.label}</span>
         </NavLink>
       ))}

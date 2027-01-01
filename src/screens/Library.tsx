@@ -87,14 +87,19 @@ function sortTracks(tracks: Track[], mode: SortMode): Track[] {
   }
 }
 
-export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
+export function Library({
+  initialTab = "tracks",
+  titleOverride,
+}: {
+  initialTab?: Tab;
+  titleOverride?: string;
+}) {
   const tracks = useLibraryStore((state) => state.tracks);
   const playlists = useLibraryStore((state) => state.playlists);
   const folders = useLibraryStore((state) => state.folders);
   const addFolder = useLibraryStore((state) => state.addFolder);
   const removeFolder = useLibraryStore((state) => state.removeFolder);
   const setContext = usePlayerStore((state) => state.setContext);
-  const enableShuffle = usePlayerStore((state) => state.enableShuffle);
   const togglePlay = usePlayerStore((state) => state.togglePlay);
   const currentId = usePlayerStore((state) => state.currentId);
   const isPlaying = usePlayerStore((state) => state.isPlaying);
@@ -176,12 +181,12 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
 
   const playAlbum = (albumTracks: Track[], label: string, shuffled = false) => {
     if (albumTracks.length === 0) return;
-    if (shuffled) enableShuffle();
     setContext(
       albumTracks.map((track) => track.id),
       albumTracks[0].id,
       label,
       true,
+      shuffled,
     );
   };
 
@@ -365,13 +370,14 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
   }
 
   const tabTitle =
-    tab === "albums"
+    titleOverride ??
+    (tab === "albums"
       ? "Альбомы"
       : tab === "folders"
         ? "Папки"
         : tab === "playlists"
           ? "Плейлисты"
-          : "Библиотека";
+          : "Библиотека");
 
   return (
     <div className="page">
@@ -414,12 +420,17 @@ export function Library({ initialTab = "tracks" }: { initialTab?: Tab }) {
 
       <div className="library-tabs">
         {(
-          [
-            ["tracks", "Треки", visible.length],
-            ["albums", "Альбомы", albums.length],
-            ["folders", "Папки", folders.length],
-            ["playlists", "Плейлисты", playlists.length],
-          ] as Array<[Tab, string, number]>
+          (titleOverride
+            ? [
+                ["albums", "Альбомы", albums.length],
+                ["playlists", "Плейлисты", playlists.length],
+              ]
+            : [
+                ["tracks", "Треки", visible.length],
+                ["albums", "Альбомы", albums.length],
+                ["folders", "Папки", folders.length],
+                ["playlists", "Плейлисты", playlists.length],
+              ]) as Array<[Tab, string, number]>
         ).map(([value, label, count]) => (
           <button
             key={value}

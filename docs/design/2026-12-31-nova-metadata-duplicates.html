@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova — автодополнение метаданных и поиск дублей по отпечатку</title>
+<style>
+  :root {
+    --bg: #0b0b0d; --panel: #131316; --panel2: #19191d;
+    --line: #2c2c33; --line-soft: #232329;
+    --ink: #e9e3d7; --muted: #8f8a80; --faint: #6f6a62;
+    --accent: #c9a45c; --accent-ink: #14110a;
+    --danger: #d9776e; --ok: #8fbf8a; --blue: #84a9d8;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body { margin: 0; padding: 42px clamp(16px, 4vw, 56px) 72px; background: radial-gradient(circle at 12% -4%, #17161a 0, transparent 38%), var(--bg); color: var(--ink); font-family: "Segoe UI", Manrope, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  .serif { font-family: Georgia, "Playfair Display", serif; font-weight: 400; }
+  .page-head, .section { max-width: 1420px; margin-left: auto; margin-right: auto; }
+  .eyebrow { color: var(--accent); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; margin-bottom: 10px; }
+  .page-head h1 { margin: 0 0 10px; font-size: clamp(28px, 3.4vw, 42px); letter-spacing: -.02em; line-height: 1.05; }
+  .page-head p { margin: 0; max-width: 1020px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+  .decisions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .decisions span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); font-size: 10.5px; }
+  .decisions b { color: var(--accent); font-weight: 500; }
+  .section { margin-top: 46px; }
+  .section + .section { margin-top: 64px; }
+  .section-head { margin-bottom: 18px; }
+  .section-head .kicker { display: flex; align-items: baseline; gap: 10px; }
+  .section-head .num { color: var(--accent); font-size: 10px; letter-spacing: .16em; }
+  .section-head h2 { margin: 0; font-size: 23px; letter-spacing: -.01em; }
+  .section-head p { margin: 5px 0 0 26px; max-width: 1060px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+  .phones { display: flex; flex-wrap: wrap; gap: 30px; align-items: flex-start; }
+  .mock { width: 350px; max-width: 100%; }
+  .mock-label { display: flex; align-items: center; gap: 8px; margin: 0 0 9px 2px; color: var(--muted); font-size: 10px; }
+  .mock-label b { color: var(--ink); font-weight: 500; }
+  .mock-label .tag { border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; color: var(--accent); font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase; }
+  .mock-caption { margin: 10px 2px 0; color: var(--muted); font-size: 10.5px; line-height: 1.55; }
+  .mock-caption b { color: var(--ink); font-weight: 500; }
+  .phone { width: 350px; max-width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 30px; background: #0c0c0f; box-shadow: 0 26px 60px rgba(0,0,0,.45); }
+  .screen { position: relative; overflow: hidden; height: 720px; border-radius: 22px; background: var(--bg); display: flex; flex-direction: column; }
+  .screen-tall { height: 780px; }
+  .statusbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 6px; color: var(--faint); font-size: 9px; flex: none; }
+  .statusbar b { color: var(--muted); font-weight: 500; }
+  .content { padding: 6px 12px 0; overflow: hidden; flex: 1; }
+  .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .date { color: var(--muted); font-size: 9px; margin-bottom: 4px; }
+  .hello { margin: 0; font-family: Georgia, "Playfair Display", serif; font-weight: 400; font-size: 25px; line-height: 1.05; }
+  .menu-btn { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 10px; display: grid; place-items: center; color: var(--ink); background: #101013; flex: none; }
+  .icon { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .chips-row { display: flex; gap: 5px; margin-top: 10px; overflow: hidden; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; color: #c9c3b7; font-size: 8.8px; white-space: nowrap; background: #101013; }
+  .chip.on { border-color: rgba(201,164,92,.6); color: var(--accent); background: rgba(201,164,92,.09); }
+  .search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #101013; padding: 8px 10px; margin-top: 10px; color: var(--faint); font-size: 10px; }
+  .search .icon { width: 14px; height: 14px; }
+  .summary { display: flex; gap: 7px; margin-top: 10px; }
+  .stat { flex: 1; border: 1px solid var(--line-soft); background: #111114; padding: 7px 8px; }
+  .stat b { display: block; color: var(--accent); font-size: 15px; font-weight: 500; }
+  .stat span { color: var(--muted); font-size: 8px; }
+  .track-card { border: 1px solid var(--line-soft); background: #121215; padding: 9px; margin-top: 9px; }
+  .track-card.open { border-color: rgba(201,164,92,.35); }
+  .track-head { display: flex; align-items: center; gap: 8px; }
+  .cover { width: 38px; height: 38px; border-radius: 4px; overflow: hidden; flex: none; display: grid; place-items: center; background: linear-gradient(135deg, #2d241c, #101013 72%); color: #e4d7bf; font-family: Georgia, serif; font-size: 14px; position: relative; }
+  .cover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(201,164,92,.2), transparent 55%); }
+  .cover span { position: relative; z-index: 1; }
+  .cover.empty { background: #1a1a1f; color: var(--faint); font-family: inherit; font-size: 9px; }
+  .track-meta { min-width: 0; flex: 1; }
+  .track-title { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+  .track-sub { color: var(--muted); font-size: 8.7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .status-badge { border-radius: 999px; padding: 2px 6px; font-size: 8px; flex: none; }
+  .status-badge.high { color: var(--ok); border: 1px solid rgba(143,191,138,.3); background: rgba(143,191,138,.07); }
+  .status-badge.mid { color: var(--accent); border: 1px solid rgba(201,164,92,.35); background: rgba(201,164,92,.07); }
+  .change-table { margin-top: 9px; border-top: 1px solid var(--line-soft); }
+  .change-row { display: grid; grid-template-columns: 54px 1fr 1fr; gap: 5px; padding: 6px 0; border-bottom: 1px solid var(--line-soft); align-items: center; font-size: 8.8px; }
+  .change-row .field { color: var(--muted); }
+  .change-row .old { color: var(--faint); text-decoration: line-through; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .change-row .new { color: #e9e3d7; display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+  .change-row .new .edit { color: var(--accent); font-size: 8px; border-bottom: 1px dotted rgba(201,164,92,.5); white-space: nowrap; }
+  .change-row .new.cover-new { align-items: center; }
+  .mini-cover { display: inline-flex; align-items: center; gap: 5px; }
+  .mini-cover i { display: inline-block; width: 20px; height: 20px; border-radius: 3px; background: linear-gradient(135deg, #4b3b2a, #1a1512); }
+  .card-actions { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  .btn { border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; font-size: 9px; color: #d5cfc2; background: #101013; text-align: center; }
+  .btn.accent { border-color: rgba(201,164,92,.6); color: var(--accent); background: rgba(201,164,92,.08); }
+  .btn.danger { border-color: rgba(217,119,110,.5); color: var(--danger); background: rgba(217,119,110,.07); }
+  .btn.grow { flex: 1; }
+  .low-note { margin-top: 6px; color: var(--danger); font-size: 8.5px; line-height: 1.4; }
+  .sticky-bar { border-top: 1px solid var(--line); background: #111114; padding: 9px 12px 12px; flex: none; display: flex; align-items: center; gap: 8px; }
+  .sticky-bar .text { flex: 1; color: var(--muted); font-size: 8.8px; line-height: 1.35; }
+  .sticky-bar .text b { color: var(--ink); font-weight: 500; }
+  .sticky-bar .primary { border: 0; border-radius: 9px; padding: 9px 12px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 10px; }
+
+  .sheet-scrim { position: absolute; inset: 0; z-index: 5; background: rgba(0,0,0,.62); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; border-radius: 22px 22px 0 0; background: #151519; border-top: 1px solid var(--line); padding: 14px 16px 18px; box-shadow: 0 -18px 40px rgba(0,0,0,.45); }
+  .sheet-handle { width: 34px; height: 3px; border-radius: 999px; background: #3a3a42; margin: 0 auto 12px; }
+  .sheet h4 { margin: 0 0 5px; font-family: Georgia, serif; font-weight: 400; font-size: 20px; }
+  .sheet p { margin: 0 0 11px; color: var(--muted); font-size: 10px; line-height: 1.55; }
+  .sheet p b { color: var(--ink); font-weight: 500; }
+  .sheet .warn { color: var(--danger); font-size: 9.5px; }
+  .primary-btn { display: block; width: 100%; margin-top: 14px; border: 0; border-radius: 10px; padding: 11px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 11px; text-align: center; }
+  .primary-btn.danger { background: var(--danger); color: #1b0d0c; }
+  .ghost-btn { display: block; width: 100%; margin-top: 7px; border: 1px solid var(--line); border-radius: 10px; padding: 9px; background: transparent; color: var(--muted); font-size: 10px; text-align: center; }
+
+  .scan-card { border: 1px solid var(--line-soft); background: linear-gradient(160deg, #1a1817, #111114 70%); padding: 12px; margin-top: 10px; }
+  .scan-title { display: flex; align-items: center; gap: 7px; font-size: 11px; margin-bottom: 6px; }
+  .scan-title .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .scan-title .dot.off { background: var(--accent); }
+  .scan-sub { color: var(--muted); font-size: 9px; line-height: 1.45; }
+  .progress { height: 3px; border-radius: 999px; background: #2a2a30; overflow: hidden; margin-top: 8px; }
+  .progress i { display: block; height: 100%; background: var(--accent); }
+  .group-card { border: 1px solid rgba(201,164,92,.28); background: #121215; padding: 10px; margin-top: 10px; }
+  .group-head { display: flex; align-items: center; gap: 9px; margin-bottom: 8px; }
+  .group-head .cover { width: 42px; height: 42px; font-size: 15px; }
+  .group-title { font-size: 11.5px; margin-bottom: 2px; }
+  .group-sub { color: var(--muted); font-size: 8.8px; }
+  .variant { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line-soft); border-radius: 8px; padding: 7px 8px; margin-top: 6px; background: #0f0f12; }
+  .variant.keep { border-color: rgba(143,191,138,.35); background: rgba(143,191,138,.05); }
+  .variant .radio { width: 15px; height: 15px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
+  .variant.keep .radio { border-color: var(--ok); background: radial-gradient(circle, var(--ok) 0 42%, transparent 48%); }
+  .variant .info { flex: 1; min-width: 0; }
+  .variant .name { font-size: 9.5px; margin-bottom: 1px; }
+  .variant .detail { color: var(--muted); font-size: 8.2px; }
+  .variant .best { color: var(--ok); font-size: 8px; border: 1px solid rgba(143,191,138,.3); border-radius: 999px; padding: 1px 5px; white-space: nowrap; }
+  .variant .del { width: 15px; height: 15px; border: 1px solid rgba(217,119,110,.5); border-radius: 4px; display: grid; place-items: center; color: var(--danger); font-size: 9px; flex: none; }
+  .group-actions { display: flex; gap: 6px; margin-top: 9px; }
+  .toggle-line { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line-soft); background: #111114; padding: 7px 9px; margin-top: 9px; color: #d5cfc2; font-size: 9.3px; }
+  .switch { width: 32px; height: 18px; border-radius: 999px; background: #2a2a30; position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #8f8a80; top: 2px; left: 2px; }
+  .switch.on { background: rgba(201,164,92,.35); }
+  .switch.on::after { left: 16px; background: var(--accent); }
+  .bottom-nav { display: grid; grid-template-columns: repeat(6, 1fr); border-top: 1px solid var(--line-soft); background: rgba(11,11,13,.96); padding: 8px 2px 12px; flex: none; }
+  .nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--faint); font-size: 8px; text-align: center; }
+  .nav-item .icon { width: 18px; height: 18px; }
+  .nav-item.on { color: var(--accent); }
+
+  .one-card { border: 1px solid var(--line-soft); background: linear-gradient(160deg, #1a1817, #111114 70%); padding: 12px; margin-top: 10px; }
+  .compare-art { display: flex; align-items: center; justify-content: center; gap: 16px; margin: 8px 0 6px; }
+  .compare-art .cover { width: 84px; height: 84px; font-size: 28px; }
+  .compare-art .arrow { color: var(--accent); font-size: 18px; }
+  .compare-art .cover.new { box-shadow: 0 0 0 1px rgba(201,164,92,.5); }
+  .compare-caption { display: flex; justify-content: center; gap: 38px; color: var(--muted); font-size: 8.5px; margin-bottom: 8px; }
+  .field-edit { display: grid; grid-template-columns: 72px 1fr; gap: 6px; align-items: center; border-bottom: 1px solid var(--line-soft); padding: 6px 0; font-size: 9px; }
+  .field-edit label { color: var(--muted); }
+  .field-edit .val { border: 1px solid var(--line); border-radius: 6px; background: #0f0f12; padding: 5px 7px; color: #e9e3d7; display: flex; justify-content: space-between; align-items: center; gap: 5px; }
+  .field-edit .val span { color: var(--accent); font-size: 8px; white-space: nowrap; }
+  .confidence { display: flex; align-items: center; gap: 6px; margin-top: 9px; color: var(--muted); font-size: 8.5px; }
+  .confidence i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+
+  .notes-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+  .note { border: 1px solid var(--line-soft); background: var(--panel); padding: 13px 15px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+  .note b { color: var(--ink); font-weight: 500; }
+  .note .title { display: block; margin-bottom: 5px; color: var(--accent); font-size: 8.5px; letter-spacing: .14em; text-transform: uppercase; }
+  .note.good { border-color: rgba(201,164,92,.3); }
+  @media (max-width: 1100px) { .notes-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { body { padding: 24px 14px 48px; } .section-head p { margin-left: 0; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5v14M9 5v14M14 5l5 14"/></symbol>
+  <symbol id="i-collections" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-discovery" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1m-8.6 8.6-2.1 2.1"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-library2" viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></symbol>
+</svg>
+
+<header class="page-head">
+  <div class="eyebrow">Nova · макеты · 31.12.2026 · до изменения интерфейса</div>
+  <h1 class="serif">Автодополнение метаданных и поиск дублей по звуковому отпечатку</h1>
+  <p>Два новых экрана: проверка и подтверждение метаданных (запись в теги файлов без резервной копии, но с подтверждением) и поиск одинаковых записей в разных форматах/битрейтах через Chromaprint/AcoustID с удалением только после подтверждения.</p>
+  <div class="decisions">
+    <span><b>1.</b> Проверять все поля, показывать «было → станет»</span>
+    <span><b>2.</b> Можно править вручную, отклонить, принять</span>
+    <span><b>3.</b> Запись в теги файлов с подтверждением</span>
+    <span><b>4.</b> Дубли: одна и та же запись в разных форматах</span>
+    <span><b>5.</b> Удаление только после подтверждения</span>
+  </div>
+</header>
+
+<section class="section">
+  <div class="section-head">
+    <div class="kicker"><span class="num">01</span><h2>Автодополнение метаданных — два шаблона</h2></div>
+    <p>Проверяем все поля у всех треков, показываем, что именно изменится, и даём возможность отредактировать значение вручную, отклонить трек или принять. Изменения записываются в теги самих файлов; итоговое подтверждение предупреждает, что резервная копия не создаётся.</p>
+  </div>
+  <div class="phones">
+    <!-- Variant A batch list -->
+    <div class="mock">
+      <div class="mock-label"><b>Шаблон A</b><span class="tag">рекомендую</span> список + раскрытая карточка</div>
+      <div class="phone"><div class="screen screen-tall">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar">
+            <div><div class="date">Настройки → Метаданные</div><h2 class="hello">Автодополнение</h2></div>
+            <div class="menu-btn"><svg class="icon"><use href="#i-search"/></svg></div>
+          </div>
+          <div class="summary">
+            <div class="stat"><b>128</b><span>треков с изменениями</span></div>
+            <div class="stat"><b>412</b><span>полей будет изменено</span></div>
+            <div class="stat"><b>96%</b><span>средняя уверенность</span></div>
+          </div>
+          <div class="chips-row">
+            <span class="chip on">Все</span><span class="chip">Название</span><span class="chip">Исполнитель</span><span class="chip">Альбом</span><span class="chip">Год</span><span class="chip">Жанр</span><span class="chip">Обложка</span>
+          </div>
+
+          <div class="track-card open">
+            <div class="track-head">
+              <div class="cover"><span>Б</span></div>
+              <div class="track-meta"><div class="track-title">track_01.mp3</div><div class="track-sub">Без тегов · 256 kbps · 3:42</div></div>
+              <span class="status-badge high">96% · MusicBrainz</span>
+            </div>
+            <div class="change-table">
+              <div class="change-row"><span class="field">Название</span><span class="old">track_01</span><span class="new">Б.В.Г.С. <span class="edit">править</span></span></div>
+              <div class="change-row"><span class="field">Исполнитель</span><span class="old">—</span><span class="new">Тони Раут <span class="edit">править</span></span></div>
+              <div class="change-row"><span class="field">Альбом</span><span class="old">—</span><span class="new">Music <span class="edit">править</span></span></div>
+              <div class="change-row"><span class="field">Год / жанр</span><span class="old">— / —</span><span class="new">2021 / Rap <span class="edit">править</span></span></div>
+              <div class="change-row"><span class="field">Обложка</span><span class="old">нет</span><span class="new"><span class="mini-cover"><i></i>найдена <span class="edit">править</span></span></span></div>
+            </div>
+            <div class="card-actions">
+              <span class="btn accent grow">Принять</span>
+              <span class="btn grow">Отклонить</span>
+              <span class="btn">Править всё</span>
+            </div>
+          </div>
+
+          <div class="track-card">
+            <div class="track-head">
+              <div class="cover empty"><span>?</span></div>
+              <div class="track-meta"><div class="track-title">02 — unknown.mp3</div><div class="track-sub">Исполнитель: Неизвестен · 4:05</div></div>
+              <span class="status-badge mid">41% · проверить</span>
+            </div>
+            <div class="low-note">Найдено 2 похожих варианта. Нажмите, чтобы выбрать вручную или отклонить.</div>
+            <div class="card-actions">
+              <span class="btn accent grow">Проверить</span>
+              <span class="btn grow">Отклонить</span>
+            </div>
+          </div>
+
+          <div class="track-card">
+            <div class="track-head">
+              <div class="cover"><span>П</span></div>
+              <div class="track-meta"><div class="track-title">Пей, лечись, люби.mp3</div><div class="track-sub">Asper X · альбом уточняется</div></div>
+              <span class="status-badge high">92% · Deezer</span>
+            </div>
+            <div class="card-actions">
+              <span class="btn accent grow">Принять</span>
+              <span class="btn grow">Отклонить</span>
+            </div>
+          </div>
+        </div>
+        <div class="sticky-bar">
+          <div class="text">Выбрано <b>12 треков</b><br>41 поле · 4 обложки</div>
+          <div class="primary">Применить</div>
+        </div>
+      </div></div>
+      <p class="mock-caption"><b>Плюсы:</b> быстро для больших библиотек: можно принять всё, отклонить плохие совпадения и раскрыть только спорные. <b>Минус:</b> на маленьком экране много текста.</p>
+    </div>
+
+    <!-- Variant B one card -->
+    <div class="mock">
+      <div class="mock-label"><b>Шаблон B</b> по одному треку, с сравнением обложек</div>
+      <div class="phone"><div class="screen screen-tall">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar">
+            <div><div class="date">Автодополнение · 1 из 128</div><h2 class="hello">Проверка</h2></div>
+            <div class="menu-btn"><svg class="icon"><use href="#i-menu"/></svg></div>
+          </div>
+          <div class="progress" style="margin-top:12px"><i style="width:34%"></i></div>
+          <div class="one-card">
+            <div class="compare-art">
+              <div class="cover empty"><span>нет</span></div>
+              <span class="arrow">→</span>
+              <div class="cover new"><span>Б</span></div>
+            </div>
+            <div class="compare-caption"><span>было</span><span>станет</span></div>
+            <div class="confidence"><i></i>Совпадение 96% · MusicBrainz · длительность совпала</div>
+            <div style="margin-top:10px">
+              <div class="field-edit"><label>Название</label><div class="val">Б.В.Г.С. <span>править</span></div></div>
+              <div class="field-edit"><label>Исполнитель</label><div class="val">Тони Раут <span>править</span></div></div>
+              <div class="field-edit"><label>Альбом</label><div class="val">Music <span>править</span></div></div>
+              <div class="field-edit"><label>Год</label><div class="val">2021 <span>править</span></div></div>
+              <div class="field-edit"><label>Жанр</label><div class="val">Rap <span>править</span></div></div>
+              <div class="field-edit"><label>Обложка</label><div class="val">найдена · 640×640 <span>заменить</span></div></div>
+            </div>
+            <div class="card-actions" style="margin-top:12px">
+              <span class="btn accent grow">Принять и далее</span>
+              <span class="btn grow">Отклонить</span>
+            </div>
+            <div class="card-actions">
+              <span class="btn grow">Пропустить</span>
+              <span class="btn grow">Открыть источник</span>
+            </div>
+          </div>
+          <div style="margin-top:12px;display:flex;gap:6px">
+            <span class="btn grow">← Назад</span>
+            <span class="btn grow">Принять все оставшиеся (127)</span>
+          </div>
+        </div>
+        <div class="sticky-bar"><div class="text">Принято <b>1</b> · отклонено <b>0</b> · осталось <b>127</b></div><div class="primary">К подтверждению</div></div>
+      </div></div>
+      <p class="mock-caption"><b>Плюсы:</b> удобно для ручной проверки, видно сравнение обложек «было → станет», меньше шансов ошибиться. <b>Минус:</b> медленнее для 500+ треков.</p>
+    </div>
+
+    <!-- Confirmation -->
+    <div class="mock">
+      <div class="mock-label"><b>Подтверждение записи в теги</b></div>
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content" style="filter:blur(.5px);opacity:.45">
+          <div class="topbar"><div><div class="date">Настройки → Метаданные</div><h2 class="hello">Автодополнение</h2></div></div>
+          <div class="track-card"><div class="track-head"><div class="cover"><span>Б</span></div><div class="track-meta"><div class="track-title">track_01.mp3</div><div class="track-sub">Без тегов · 256 kbps</div></div></div></div>
+        </div>
+        <div class="sheet-scrim"></div>
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <h4>Записать изменения в теги файлов?</h4>
+          <p>Будет изменено <b>12 файлов</b> и <b>41 поле</b>. Изменения запишутся прямо в аудиофайлы. Резервная копия не создаётся.</p>
+          <p class="warn">Проверьте список ещё раз: отменить запись автоматически будет нельзя.</p>
+          <div class="primary-btn">Записать в теги · 12 файлов</div>
+          <div class="ghost-btn">Вернуться и проверить</div>
+        </div>
+      </div></div>
+      <p class="mock-caption"><b>Обязательный шаг:</b> перед записью показываем количество файлов и полей и предупреждаем, что резервная копия не создаётся.</p>
+    </div>
+  </div>
+
+  <div class="notes-grid">
+    <div class="note good"><span class="title">Рекомендация</span>Шаблон A как основной экран и шаблон B как режим «Проверять по одному» для спорных совпадений (уверенность ниже 80%). Перед записью — отдельное подтверждение с числом файлов и предупреждением о тегах.</div>
+    <div class="note"><span class="title">Какие поля проверяем</span>Название, исполнитель, альбом, album artist, год, жанр, номер трека/диска, композитор, обложка, текст (если найден). Для каждого поля видно «было → станет», источник и уверенность; любое поле можно поправить вручную.</div>
+    <div class="note"><span class="title">Источники</span>Бесплатные без ключей: MusicBrainz, iTunes Search API, Deezer, Cover Art Archive, LRCLIB. Позже — Discogs и Last.fm (нужны ключи). Всё кэшируется, повторные запросы не тратят лимиты.</div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div class="kicker"><span class="num">02</span><h2>Поиск дублей по звуковому отпечатку</h2></div>
+    <p>Сравниваем одну и ту же запись в разных форматах и битрейтах (MP3 128 / MP3 320 / FLAC). Live, remix и акустика дублями не считаются. Если есть интернет — используем AcoustID для идентификации, без него считаем отпечатки локально через Chromaprint. Удаление — только после подтверждения.</p>
+  </div>
+  <div class="phones">
+    <!-- Scan state -->
+    <div class="mock">
+      <div class="mock-label"><b>Сканирование</b> фоновая задача</div>
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar"><div><div class="date">Инструменты → Дубли</div><h2 class="hello">Поиск дублей</h2></div><div class="menu-btn"><svg class="icon"><use href="#i-menu"/></svg></div></div>
+          <div class="scan-card">
+            <div class="scan-title"><span class="dot"></span>Сканирование библиотеки</div>
+            <div class="scan-sub">Проверено 327 из 500 треков · найдено 5 групп дублей</div>
+            <div class="progress"><i style="width:65%"></i></div>
+            <div class="scan-sub" style="margin-top:7px">AcoustID: онлайн · отпечатки Chromaprint · можно свернуть экран, поиск продолжится в фоне</div>
+          </div>
+          <div class="chips-row" style="margin-top:12px">
+            <span class="chip on">Вся библиотека</span><span class="chip">Выбранная папка</span><span class="chip">Только новые</span>
+          </div>
+          <div class="toggle-line"><span>Считать дублями только одинаковые записи<br><small style="color:var(--faint)">live, remix и акустика — не дубли</small></span><div class="switch on"></div></div>
+          <div class="toggle-line"><span>Использовать AcoustID при наличии интернета<br><small style="color:var(--faint)">отправляется только отпечаток, не звук</small></span><div class="switch on"></div></div>
+          <div class="track-card" style="margin-top:12px">
+            <div class="track-head"><div class="cover"><span>Б</span></div><div class="track-meta"><div class="track-title">Найдена группа: «Б.В.Г.С.»</div><div class="track-sub">FLAC · MP3 320 · MP3 128 — 3 файла</div></div><span class="status-badge high">дубль</span></div>
+          </div>
+          <div class="track-card">
+            <div class="track-head"><div class="cover"><span>П</span></div><div class="track-meta"><div class="track-title">Найдена группа: «Пей, лечись, люби»</div><div class="track-sub">MP3 320 · MP3 128 — 2 файла</div></div><span class="status-badge high">дубль</span></div>
+          </div>
+        </div>
+        <nav class="bottom-nav">
+          <div class="nav-item"><svg class="icon"><use href="#i-home"/></svg>Главная</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-library"/></svg>Библиотека</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-collections"/></svg>Коллекции</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-discovery"/></svg>Discovery</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-download"/></svg>Загрузки</div>
+          <div class="nav-item on"><svg class="icon"><use href="#i-settings"/></svg>Настройки</div>
+        </nav>
+      </div></div>
+      <p class="mock-caption"><b>Сканирование</b> идёт в фоне с прогрессом и не блокирует плеер. Без сети автоматически переключается на локальный Chromaprint.</p>
+    </div>
+
+    <!-- Group + confirmation -->
+    <div class="mock">
+      <div class="mock-label"><b>Группа дублей</b> выбор лучшего и удаление</div>
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar"><div><div class="date">Дубли · группа 1 из 5</div><h2 class="hello">Б.В.Г.С.</h2></div><div class="menu-btn"><svg class="icon"><use href="#i-menu"/></svg></div></div>
+          <div class="group-card">
+            <div class="group-head">
+              <div class="cover"><span>Б</span></div>
+              <div class="mini-text"><div class="group-title">Тони Раут · Music</div><div class="group-sub">Одна запись · отпечаток совпал на 99,8%</div></div>
+            </div>
+            <div class="variant keep">
+              <span class="radio"></span>
+              <div class="info"><div class="name">Б.В.Г.С..flac</div><div class="detail">FLAC · 42,1 МБ · 3:42 · 18,5 Мбит/с</div></div>
+              <span class="best">лучший</span>
+              <span class="del">—</span>
+            </div>
+            <div class="variant">
+              <span class="radio"></span>
+              <div class="info"><div class="name">Б.В.Г.С. (1).mp3</div><div class="detail">MP3 320 kbps · 8,4 МБ · 3:42</div></div>
+              <span class="del">×</span>
+            </div>
+            <div class="variant">
+              <span class="radio"></span>
+              <div class="info"><div class="name">Б.В.Г.С..mp3</div><div class="detail">MP3 128 kbps · 3,5 МБ · 3:42</div></div>
+              <span class="del">×</span>
+            </div>
+            <div class="group-actions">
+              <span class="btn accent grow">Оставить лучший</span>
+              <span class="btn danger grow">Удалить выбранные (2)</span>
+            </div>
+          </div>
+          <div class="small-note" style="color:var(--faint);font-size:8.5px;margin-top:9px;line-height:1.45">Лучший файл выбирается автоматически: FLAC → выше битрейт → больше длительность. Можно переключить вручную. Будет удалено 3,5 МБ + 8,4 МБ.</div>
+        </div>
+        <div class="sheet-scrim"></div>
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <h4>Удалить 2 файла навсегда?</h4>
+          <p>Файлы <b>Б.В.Г.С. (1).mp3</b> и <b>Б.В.Г.С..mp3</b> будут удалены с устройства. Это действие нельзя отменить.</p>
+          <p class="warn">Остаётся: Б.В.Г.С..flac (лучший вариант).</p>
+          <div class="primary-btn danger">Удалить 2 файла</div>
+          <div class="ghost-btn">Отмена</div>
+        </div>
+      </div></div>
+      <p class="mock-caption"><b>Защита от ошибок:</b> удаление только после отдельного подтверждения; в диалоге перечислены удаляемые файлы и то, что остаётся.</p>
+    </div>
+
+    <!-- Finished state -->
+    <div class="mock">
+      <div class="mock-label"><b>Готово</b> итог сканирования</div>
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar"><div><div class="date">Инструменты → Дубли</div><h2 class="hello">Поиск дублей</h2></div><div class="menu-btn"><svg class="icon"><use href="#i-menu"/></svg></div></div>
+          <div class="scan-card">
+            <div class="scan-title"><span class="dot"></span>Сканирование завершено</div>
+            <div class="scan-sub">500 треков · 7 групп дублей · 14 лишних файлов · 62 МБ можно освободить</div>
+            <div class="progress"><i style="width:100%"></i></div>
+          </div>
+          <div class="group-card">
+            <div class="group-head"><div class="cover"><span>Б</span></div><div class="mini-text"><div class="group-title">Б.В.Г.С.</div><div class="group-sub">3 файла · 1 лучший · удалить 2</div></div><span class="status-badge high">готово</span></div>
+            <div class="group-actions"><span class="btn accent grow">Открыть</span><span class="btn grow">Оставить всё</span></div>
+          </div>
+          <div class="group-card" style="border-color:var(--line-soft)">
+            <div class="group-head"><div class="cover"><span>П</span></div><div class="mini-text"><div class="group-title">Пей, лечись, люби</div><div class="group-sub">2 файла · 1 лучший · удалить 1</div></div><span class="status-badge high">готово</span></div>
+            <div class="group-actions"><span class="btn accent grow">Открыть</span><span class="btn grow">Оставить всё</span></div>
+          </div>
+          <div class="group-card" style="border-color:var(--line-soft)">
+            <div class="group-head"><div class="cover"><span>Т</span></div><div class="mini-text"><div class="group-title">Три товарища</div><div class="group-sub">2 файла · одинаковый битрейт · решить вручную</div></div><span class="status-badge mid">спорно</span></div>
+            <div class="group-actions"><span class="btn accent grow">Открыть</span><span class="btn grow">Оставить всё</span></div>
+          </div>
+        </div>
+        <nav class="bottom-nav">
+          <div class="nav-item"><svg class="icon"><use href="#i-home"/></svg>Главная</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-library"/></svg>Библиотека</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-collections"/></svg>Коллекции</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-discovery"/></svg>Discovery</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-download"/></svg>Загрузки</div>
+          <div class="nav-item on"><svg class="icon"><use href="#i-settings"/></svg>Настройки</div>
+        </nav>
+      </div></div>
+      <p class="mock-caption"><b>После сканирования</b> видно, сколько места освободится, и можно открыть каждую группу. Спорные случаи с одинаковым качеством не удаляются автоматически.</p>
+    </div>
+  </div>
+
+  <div class="notes-grid">
+    <div class="note good"><span class="title">Как работает отпечаток</span>Chromaprint считает отпечаток локально; при интернете AcoustID помогает сопоставить его с записью в MusicBrainz. Сравнение устойчиво к смене битрейта, формата и тегов, поэтому MP3 128 и FLAC одной песни попадают в одну группу.</div>
+    <div class="note"><span class="title">Что не считается дублем</span>Live-версии, ремиксы, акустика и разные записи с похожей мелодией не объединяются: порог похожести требует почти полного совпадения отпечатка и длительности. Спорные пары показываются отдельно с пометкой «решить вручную».</div>
+    <div class="note"><span class="title">Порядок работы</span>Сканирование можно запускать вручную из «Настроек» или после добавления новых треков. Результаты сохраняются, чтобы не пересчитывать отпечатки каждый раз; при удалении файлов библиотека и плейлисты обновляются автоматически.</div>
+  </div>
+</section>
+</body>
+</html>

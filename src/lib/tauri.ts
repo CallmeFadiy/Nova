@@ -143,6 +143,106 @@ const demo: Snapshot = {
       groupKeyOverride: null,
       groupNameOverride: null,
     },
+    {
+      id: 101,
+      path: "C:\\Audiobooks\\Test Book\\01.mp3",
+      folderId: 1,
+      filename: "01.mp3",
+      title: "Глава 1. Начало",
+      artist: "Тестовый Автор",
+      album: "Тестовая книга",
+      albumArtist: "Тестовый Автор",
+      durationMs: 4000,
+      trackNo: 1,
+      year: null,
+      genre: "Audiobook",
+      coverPath: null,
+      customCoverPath: null,
+      format: "MP3",
+      size: 16575,
+      addedAt: now - 600,
+      favorite: false,
+      missing: false,
+      groupKeyOverride: null,
+      groupNameOverride: null,
+      mediaType: "book",
+    },
+    {
+      id: 102,
+      path: "C:\\Audiobooks\\Test Book\\02.mp3",
+      folderId: 1,
+      filename: "02.mp3",
+      title: "Глава 2. Продолжение",
+      artist: "Тестовый Автор",
+      album: "Тестовая книга",
+      albumArtist: "Тестовый Автор",
+      durationMs: 4000,
+      trackNo: 2,
+      year: null,
+      genre: "Audiobook",
+      coverPath: null,
+      customCoverPath: null,
+      format: "MP3",
+      size: 16585,
+      addedAt: now - 600,
+      favorite: false,
+      missing: false,
+      groupKeyOverride: null,
+      groupNameOverride: null,
+      mediaType: "book",
+    },
+    {
+      id: 103,
+      path: "C:\\Audiobooks\\Test Book\\03.mp3",
+      folderId: 1,
+      filename: "03.mp3",
+      title: "Глава 3. Финал",
+      artist: "Тестовый Автор",
+      album: "Тестовая книга",
+      albumArtist: "Тестовый Автор",
+      durationMs: 4000,
+      trackNo: 3,
+      year: null,
+      genre: "Audiobook",
+      coverPath: null,
+      customCoverPath: null,
+      format: "MP3",
+      size: 16573,
+      addedAt: now - 600,
+      favorite: false,
+      missing: false,
+      groupKeyOverride: null,
+      groupNameOverride: null,
+      mediaType: "book",
+    },
+    {
+      id: 104,
+      path: "C:\\Audiobooks\\Test Book M4B\\test-book.m4b",
+      folderId: 1,
+      filename: "test-book.m4b",
+      title: "Тестовая книга M4B",
+      artist: "Тестовый Автор",
+      album: "Тестовая книга M4B",
+      albumArtist: "Тестовый Автор",
+      durationMs: 4000,
+      trackNo: null,
+      year: null,
+      genre: "Audiobook",
+      coverPath: null,
+      customCoverPath: null,
+      format: "M4B",
+      size: 18756,
+      addedAt: now - 500,
+      favorite: false,
+      missing: false,
+      groupKeyOverride: null,
+      groupNameOverride: null,
+      mediaType: "book",
+      chapters: [
+        { title: "Глава 1. Начало", startMs: 0, endMs: 2000 },
+        { title: "Глава 2. Финал", startMs: 2000, endMs: 4000 },
+      ],
+    },
   ],
   playlists: [
     {
@@ -320,6 +420,24 @@ export const api = {
     return call<void>("android_audio_set_repeat", { mode });
   },
 
+  androidAudioSetSpeed(speed: number): Promise<void> {
+    return call<void>("android_audio_set_speed", { speed });
+  },
+
+  androidAudioSetSleepTimer(
+    remainingMs: number,
+    fadeMs: number,
+  ): Promise<void> {
+    return call<void>("android_audio_set_sleep_timer", {
+      remainingMs,
+      fadeMs,
+    });
+  },
+
+  androidAudioCancelSleepTimer(): Promise<void> {
+    return call<void>("android_audio_cancel_sleep_timer");
+  },
+
   androidAudioSetEq(
     enabled: boolean,
     bands: number[],
@@ -359,6 +477,24 @@ export const api = {
       return clone(demo);
     }
     return call<Snapshot>("add_folder", { path });
+  },
+
+  async ensureFolders(paths: string[]): Promise<Snapshot> {
+    if (!isTauri) {
+      for (const path of paths) {
+        if (!demo.folders.some((folder) => folder.path === path)) {
+          demo.folders.push({
+            id: Math.max(0, ...demo.folders.map((folder) => folder.id)) + 1,
+            path,
+            recursive: true,
+            addedAt: now,
+            lastScanAt: null,
+          });
+        }
+      }
+      return clone(demo);
+    }
+    return call<Snapshot>("ensure_folders", { paths });
   },
 
   async removeFolder(id: number): Promise<Snapshot> {

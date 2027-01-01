@@ -20,6 +20,14 @@ export interface Track {
   missing: boolean;
   groupKeyOverride: string | null;
   groupNameOverride: string | null;
+  mediaType?: "music" | "book";
+  chapters?: Chapter[];
+}
+
+export interface Chapter {
+  title: string;
+  startMs: number;
+  endMs: number;
 }
 
 export interface Playlist {

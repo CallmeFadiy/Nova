@@ -1,0 +1,485 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nova — Discovery, встроенный поиск и прослушивание перед скачиванием</title>
+<style>
+  :root {
+    --bg: #0b0b0d; --panel: #131316; --panel2: #19191d;
+    --line: #2c2c33; --line-soft: #232329;
+    --ink: #e9e3d7; --muted: #8f8a80; --faint: #6f6a62;
+    --accent: #c9a45c; --accent-2: #d8b56c; --accent-ink: #14110a;
+    --danger: #d9776e; --ok: #8fbf8a; --blue: #84a9d8;
+  }
+  * { box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body { margin: 0; padding: 42px clamp(16px, 4vw, 56px) 72px; background: radial-gradient(circle at 12% -4%, #17161a 0, transparent 38%), var(--bg); color: var(--ink); font-family: "Segoe UI", Manrope, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+  .serif { font-family: Georgia, "Playfair Display", serif; font-weight: 400; }
+  .page-head, .section { max-width: 1420px; margin-left: auto; margin-right: auto; }
+  .eyebrow { color: var(--accent); font-size: 10px; letter-spacing: .18em; text-transform: uppercase; margin-bottom: 10px; }
+  .page-head h1 { margin: 0 0 10px; font-size: clamp(28px, 3.4vw, 42px); letter-spacing: -.02em; line-height: 1.05; }
+  .page-head p { margin: 0; max-width: 1020px; color: var(--muted); font-size: 13px; line-height: 1.65; }
+  .decisions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 16px; }
+  .decisions span { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; color: var(--muted); font-size: 10.5px; }
+  .decisions b { color: var(--accent); font-weight: 500; }
+  .section { margin-top: 46px; }
+  .section + .section { margin-top: 64px; }
+  .section-head { margin-bottom: 18px; }
+  .section-head .kicker { display: flex; align-items: baseline; gap: 10px; }
+  .section-head .num { color: var(--accent); font-size: 10px; letter-spacing: .16em; }
+  .section-head h2 { margin: 0; font-size: 23px; letter-spacing: -.01em; }
+  .section-head p { margin: 5px 0 0 26px; max-width: 1060px; color: var(--muted); font-size: 12px; line-height: 1.65; }
+  .phones { display: flex; flex-wrap: wrap; gap: 30px; align-items: flex-start; }
+  .mock { width: 350px; max-width: 100%; }
+  .mock-label { display: flex; align-items: center; gap: 8px; margin: 0 0 9px 2px; color: var(--muted); font-size: 10px; }
+  .mock-label b { color: var(--ink); font-weight: 500; }
+  .mock-label .tag { border: 1px solid var(--line); border-radius: 999px; padding: 1px 7px; color: var(--accent); font-size: 8.5px; letter-spacing: .08em; text-transform: uppercase; }
+  .mock-caption { margin: 10px 2px 0; color: var(--muted); font-size: 10.5px; line-height: 1.55; }
+  .mock-caption b { color: var(--ink); font-weight: 500; }
+  .phone { width: 350px; max-width: 100%; padding: 9px; border: 1px solid var(--line); border-radius: 30px; background: #0c0c0f; box-shadow: 0 26px 60px rgba(0,0,0,.45); }
+  .screen { position: relative; overflow: hidden; height: 700px; border-radius: 22px; background: var(--bg); display: flex; flex-direction: column; }
+  .screen-tall { height: 760px; }
+  .statusbar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px 6px; color: var(--faint); font-size: 9px; flex: none; }
+  .statusbar b { color: var(--muted); font-weight: 500; }
+  .content { padding: 6px 12px 0; overflow: hidden; flex: 1; }
+  .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+  .date { color: var(--muted); font-size: 9px; margin-bottom: 4px; }
+  .hello { margin: 0; font-family: Georgia, "Playfair Display", serif; font-weight: 400; font-size: 27px; line-height: 1.05; }
+  .menu-btn { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 10px; display: grid; place-items: center; color: var(--ink); background: #101013; flex: none; }
+  .icon { width: 18px; height: 18px; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #101013; padding: 9px 10px; margin-top: 12px; color: var(--faint); font-size: 10px; }
+  .search .icon { width: 14px; height: 14px; }
+  .search.active { border-color: rgba(201,164,92,.45); color: #d8d2c6; }
+  .chips-row { display: flex; gap: 5px; margin-top: 10px; overflow: hidden; }
+  .chip { border: 1px solid var(--line); border-radius: 999px; padding: 4px 8px; color: #c9c3b7; font-size: 8.8px; white-space: nowrap; background: #101013; }
+  .chip.on { border-color: rgba(201,164,92,.6); color: var(--accent); background: rgba(201,164,92,.09); }
+  .chip .dot { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--ok); margin-right: 4px; vertical-align: 1px; }
+  .chip .dot.key { background: var(--faint); }
+  .section-title { display: flex; align-items: baseline; justify-content: space-between; margin: 16px 0 8px; }
+  .section-title h3 { margin: 0; font-family: Georgia, "Playfair Display", serif; font-weight: 400; font-size: 20px; }
+  .section-title span { color: var(--accent); font-size: 9px; }
+  .hero-card { border: 1px solid rgba(201,164,92,.22); background: linear-gradient(145deg, #1b1917, #101013 70%); padding: 12px; position: relative; overflow: hidden; }
+  .hero-card::after { content: ""; position: absolute; right: -34px; top: -40px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, rgba(201,164,92,.22), transparent 68%); }
+  .hero-kicker { color: var(--accent); font-size: 8px; letter-spacing: .14em; text-transform: uppercase; }
+  .hero-title { font-family: Georgia, serif; font-size: 20px; margin: 5px 0 4px; line-height: 1.14; }
+  .hero-sub { color: var(--muted); font-size: 9.5px; line-height: 1.45; max-width: 250px; }
+  .hero-meta { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 9px; position: relative; z-index: 1; }
+  .badge { border: 1px solid var(--line); border-radius: 4px; padding: 2px 5px; color: var(--muted); font-size: 8px; background: rgba(11,11,13,.35); }
+  .badge.lic { color: var(--ok); border-color: rgba(143,191,138,.3); }
+  .track-row { display: flex; align-items: center; gap: 9px; border: 1px solid var(--line-soft); background: #121215; padding: 8px; margin-top: 7px; }
+  .cover { width: 42px; height: 42px; border-radius: 4px; overflow: hidden; flex: none; display: grid; place-items: center; background: linear-gradient(135deg, #2d241c, #101013 72%); color: #e4d7bf; font-family: Georgia, serif; font-size: 16px; position: relative; }
+  .cover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(135deg, rgba(201,164,92,.2), transparent 55%); }
+  .cover span { position: relative; z-index: 1; }
+  .cover.blue { background: linear-gradient(135deg, #1d2c45, #0d111a 72%); color: #bcd1ef; }
+  .cover.green { background: linear-gradient(135deg, #1c2e27, #0e1412 72%); color: #b7d9c4; }
+  .cover.red { background: linear-gradient(135deg, #3a1d20, #120d10 72%); color: #e2b8b4; }
+  .track-meta { min-width: 0; flex: 1; }
+  .track-title { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+  .track-sub { color: var(--muted); font-size: 8.7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .track-tags { display: flex; gap: 4px; margin-top: 3px; align-items: center; }
+  .source-badge { font-size: 7.5px; color: var(--muted); border: 1px solid var(--line); padding: 1px 4px; border-radius: 3px; }
+  .source-badge.ia { color: #cfc5b0; }
+  .source-badge.wm { color: var(--ok); border-color: rgba(143,191,138,.25); }
+  .source-badge.jam { color: var(--accent); border-color: rgba(201,164,92,.35); }
+  .source-badge.ov { color: var(--blue); border-color: rgba(132,169,216,.3); }
+  .track-actions { display: flex; gap: 5px; align-items: center; flex: none; }
+  .icon-btn { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; color: #d5cfc2; background: #0f0f12; }
+  .icon-btn.accent { border-color: rgba(201,164,92,.6); color: var(--accent); background: rgba(201,164,92,.08); }
+  .icon-btn .icon { width: 14px; height: 14px; }
+
+  .mini-player { margin: 8px 10px 0; border: 1px solid var(--line-soft); background: #111114; padding: 8px 10px; display: flex; align-items: center; gap: 9px; flex: none; position: relative; }
+  .mini-player .cover { width: 38px; height: 38px; font-size: 12px; }
+  .mini-text { min-width: 0; flex: 1; }
+  .mini-title { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-sub { color: var(--muted); font-size: 8.5px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-actions { display: flex; gap: 4px; color: var(--ink); align-items: center; }
+  .mini-actions .icon { width: 16px; height: 16px; }
+  .mini-play { width: 30px; height: 30px; border-radius: 50%; background: var(--ink); color: #14110a; display: grid; place-items: center; }
+  .mini-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: #232329; }
+  .mini-progress i { display: block; height: 100%; background: var(--accent); }
+  .preview-tag { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 8px; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 2px; }
+
+  .bottom-nav { display: grid; grid-template-columns: repeat(6, 1fr); border-top: 1px solid var(--line-soft); background: rgba(11,11,13,.96); padding: 8px 2px 12px; flex: none; }
+  .nav-item { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--faint); font-size: 8px; text-align: center; }
+  .nav-item .icon { width: 18px; height: 18px; }
+  .nav-item.on { color: var(--accent); }
+
+  .search-results-label { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 6px; color: var(--muted); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+  .search-results-label b { color: var(--accent); font-weight: 500; }
+  .inline-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line-soft); background: #111114; padding: 7px 9px; margin-top: 8px; color: #d5cfc2; font-size: 9.5px; }
+  .switch { width: 32px; height: 18px; border-radius: 999px; background: #2a2a30; position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; background: #8f8a80; top: 2px; left: 2px; }
+  .switch.on { background: rgba(201,164,92,.35); }
+  .switch.on::after { left: 16px; background: var(--accent); }
+  .empty-note { border: 1px dashed var(--line); border-radius: 8px; padding: 10px; color: var(--muted); font-size: 9.5px; line-height: 1.5; margin-top: 10px; }
+
+  .sheet-scrim { position: absolute; inset: 0; z-index: 5; background: rgba(0,0,0,.58); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; border-radius: 22px 22px 0 0; background: #151519; border-top: 1px solid var(--line); padding: 14px 16px 18px; box-shadow: 0 -18px 40px rgba(0,0,0,.45); }
+  .sheet-handle { width: 34px; height: 3px; border-radius: 999px; background: #3a3a42; margin: 0 auto 12px; }
+  .sheet h4 { margin: 0 0 4px; font-family: Georgia, serif; font-weight: 400; font-size: 20px; }
+  .sheet p { margin: 0 0 10px; color: var(--muted); font-size: 10px; line-height: 1.5; }
+  .sheet-label { color: var(--muted); font-size: 8.5px; letter-spacing: .1em; text-transform: uppercase; margin: 11px 0 6px; }
+  .opt-row { display: flex; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin-top: 6px; font-size: 10px; color: #d5cfc2; background: #101013; }
+  .opt-row.on { border-color: rgba(201,164,92,.55); background: rgba(201,164,92,.08); color: var(--accent); }
+  .opt-row small { color: var(--faint); font-size: 8.5px; }
+  .radio { width: 14px; height: 14px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
+  .opt-row.on .radio { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 0 40%, transparent 45%); }
+  .primary-btn { display: block; width: 100%; margin-top: 14px; border: 0; border-radius: 10px; padding: 11px; background: var(--accent); color: var(--accent-ink); font-weight: 700; font-size: 11px; text-align: center; }
+  .ghost-btn { display: block; width: 100%; margin-top: 7px; border: 1px solid var(--line); border-radius: 10px; padding: 9px; background: transparent; color: var(--muted); font-size: 10px; text-align: center; }
+  .float-preview { position: absolute; left: 10px; right: 10px; bottom: 66px; z-index: 7; border: 1px solid rgba(201,164,92,.45); border-radius: 14px; background: #18181d; box-shadow: 0 14px 34px rgba(0,0,0,.55); padding: 9px 10px 10px; }
+  .float-preview .row { display: flex; align-items: center; gap: 8px; }
+  .float-preview .cover { width: 40px; height: 40px; font-size: 12px; }
+  .float-preview .seek { height: 3px; border-radius: 999px; background: #2b2b32; margin-top: 8px; overflow: hidden; }
+  .float-preview .seek i { display: block; height: 100%; width: 38%; background: var(--accent); }
+  .float-preview .times { display: flex; justify-content: space-between; color: var(--faint); font-size: 8px; margin-top: 4px; }
+  .small-note { color: var(--faint); font-size: 8.5px; margin-top: 7px; line-height: 1.45; }
+
+  .notes-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+  .note { border: 1px solid var(--line-soft); background: var(--panel); padding: 13px 15px; color: var(--muted); font-size: 11px; line-height: 1.6; }
+  .note b { color: var(--ink); font-weight: 500; }
+  .note .title { display: block; margin-bottom: 5px; color: var(--accent); font-size: 8.5px; letter-spacing: .14em; text-transform: uppercase; }
+  .note.good { border-color: rgba(201,164,92,.3); }
+  .sources { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
+  .source-card { border: 1px solid var(--line-soft); background: #121215; padding: 13px 15px; font-size: 11px; line-height: 1.55; color: var(--muted); }
+  .source-card h4 { margin: 0 0 4px; color: var(--ink); font-size: 13px; font-weight: 500; display: flex; justify-content: space-between; align-items: baseline; }
+  .source-card h4 span { color: var(--accent); font-size: 9px; letter-spacing: .08em; text-transform: uppercase; }
+  .source-card .meta { display: flex; gap: 5px; margin: 7px 0; flex-wrap: wrap; }
+  .source-card b { color: #d5cfc2; font-weight: 500; }
+
+  @media (max-width: 1100px) { .notes-grid { grid-template-columns: 1fr; } .sources { grid-template-columns: 1fr; } }
+  @media (max-width: 820px) { body { padding: 24px 14px 48px; } .section-head p { margin-left: 0; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11 12 3l9 8v9a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-library" viewBox="0 0 24 24"><path d="M4 5v14M9 5v14M14 5l5 14"/></symbol>
+  <symbol id="i-collections" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><rect x="13" y="13" width="7" height="7" rx="1"/></symbol>
+  <symbol id="i-discovery" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1m-8.6 8.6-2.1 2.1"/></symbol>
+  <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 12 7-12 7z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="7" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="#0b0b0d"/><circle cx="15" cy="12" r="2" fill="#0b0b0d"/><circle cx="10" cy="17" r="2" fill="#0b0b0d"/></symbol>
+</svg>
+
+<header class="page-head">
+  <div class="eyebrow">Nova · макеты · 31.12.2026 · до изменения интерфейса</div>
+  <h1 class="serif">Discovery, открытые каталоги и прослушивание перед скачиванием</h1>
+  <p>Discovery встраивается в обычный поиск: при вводе названия или автора Nova сначала показывает локальные треки, затем — подходящие треки из открытых каталогов с кнопками «Слушать» и «Скачать». Отдельная вкладка Discovery остаётся для жанров, подборок и русского контента.</p>
+  <div class="decisions">
+    <span><b>1.</b> Discovery — вкладка в меню</span>
+    <span><b>2.</b> Встроен в обычный поиск</span>
+    <span><b>3.</b> Только легальные источники и лицензии</span>
+    <span><b>4.</b> 4 лучших каталога + русскоязычный приоритет</span>
+    <span><b>5.</b> Прослушивание до скачивания — выберите вариант</span>
+  </div>
+</header>
+
+<section class="section">
+  <div class="section-head">
+    <div class="kicker"><span class="num">01</span><h2>Discovery как вкладка и встроенный поиск</h2></div>
+    <p>Ответ на вопрос «можно ли вшить Discovery в поиск»: да. Поиск по названию/автору будет автоматически опрашивать открытые каталоги (если есть интернет и включён тумблер), результаты кэшируются. Вкладка Discovery нужна для обзора: жанры, подборки, новинки и русскоязычные подборки.</p>
+  </div>
+  <div class="phones">
+    <!-- Discovery tab -->
+    <div class="mock">
+      <div class="mock-label"><b>Вкладка Discovery</b><span class="tag">обзор</span></div>
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar"><div><div class="date">Открытые каталоги</div><h2 class="hello">Discovery</h2></div><div class="menu-btn"><svg class="icon"><use href="#i-sliders"/></svg></div></div>
+          <div class="search active"><svg class="icon"><use href="#i-search"/></svg>Поиск по открытым каталогам…</div>
+          <div class="chips-row">
+            <span class="chip on">Все</span>
+            <span class="chip"><i class="dot"></i>Internet Archive</span>
+            <span class="chip"><i class="dot"></i>Wikimedia</span>
+            <span class="chip"><i class="dot key"></i>Jamendo</span>
+            <span class="chip"><i class="dot key"></i>Openverse</span>
+          </div>
+          <div class="section-title"><h3>Открытая музыка</h3><span>Лицензии →</span></div>
+          <div class="hero-card">
+            <div class="hero-kicker">Подборка недели</div>
+            <div class="hero-title">Русский рок и инди без авторских отчислений</div>
+            <div class="hero-sub">Треки с лицензиями CC и public domain. Автор и лицензия сохраняются в карточке и тегах.</div>
+            <div class="hero-meta"><span class="badge lic">CC BY</span><span class="badge lic">CC0</span><span class="badge">Public Domain</span><span class="badge">Русский язык</span></div>
+          </div>
+          <div class="section-title"><h3>Популярное</h3><span>Все →</span></div>
+          <div class="track-row">
+            <div class="cover blue"><span>К</span></div>
+            <div class="track-meta"><div class="track-title">Ночной вальс</div><div class="track-sub">Автор · 3:42</div><div class="track-tags"><span class="source-badge ia">Internet Archive</span><span class="badge lic">CC BY 4.0</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover green"><span>В</span></div>
+            <div class="track-meta"><div class="track-title">Вечерний джаз</div><div class="track-sub">Автор · 4:18</div><div class="track-tags"><span class="source-badge jam">Jamendo</span><span class="badge lic">CC BY-SA</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+        </div>
+        <div class="mini-player"><div class="cover"><span>М</span></div><div class="mini-text"><div class="mini-title">Мастер и Маргарита</div><div class="mini-sub">Глава 12 · 1.0×</div></div><div class="mini-actions"><span class="mini-play"><svg class="icon"><use href="#i-pause"/></svg></span></div></div>
+        <nav class="bottom-nav">
+          <div class="nav-item"><svg class="icon"><use href="#i-home"/></svg>Главная</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-library"/></svg>Библиотека</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-collections"/></svg>Коллекции</div>
+          <div class="nav-item on"><svg class="icon"><use href="#i-discovery"/></svg>Discovery</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-download"/></svg>Загрузки</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-settings"/></svg>Настройки</div>
+        </nav>
+      </div></div>
+      <p class="mock-caption"><b>Здесь:</b> подборки, жанры, поиск по открытым каталогам и фильтр источников. Каталоги без ключа подключены сразу; для Jamendo/Openverse будет напоминание о бесплатном ключе.</p>
+    </div>
+
+    <!-- Search embedded -->
+    <div class="mock">
+      <div class="mock-label"><b>Обычный поиск</b><span class="tag">Discovery встроен</span></div>
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar"><div><div class="date">Поиск по всем источникам</div><h2 class="hello">Поиск</h2></div><div class="menu-btn"><svg class="icon"><use href="#i-close"/></svg></div></div>
+          <div class="search active"><svg class="icon"><use href="#i-search"/></svg>Чайковский</div>
+          <div class="inline-toggle"><span>Искать в открытых каталогах <small style="color:var(--faint)">· 5 источников</small></span><div class="switch on"></div></div>
+
+          <div class="search-results-label"><span><b>В вашей библиотеке</b> · 2</span><span>Локально</span></div>
+          <div class="track-row">
+            <div class="cover"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Вальс цветов</div><div class="track-sub">П. И. Чайковский · 3:45 · FLAC</div><div class="track-tags"><span class="badge lic">В библиотеке</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-play"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Танец маленьких лебедей</div><div class="track-sub">П. И. Чайковский · 1:32 · MP3 320</div><div class="track-tags"><span class="badge lic">В библиотеке</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-play"/></svg></span></div>
+          </div>
+
+          <div class="search-results-label"><span><b>В открытых каталогах</b> · 24</span><span>Показаны лучшие</span></div>
+          <div class="track-row">
+            <div class="cover red"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Щелкунчик · Марш</div><div class="track-sub">Гос. оркестр · 2:31</div><div class="track-tags"><span class="source-badge ia">Internet Archive</span><span class="badge lic">Public Domain</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover green"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Времена года · Апрель</div><div class="track-sub">Камерный оркестр · 4:12</div><div class="track-tags"><span class="source-badge wm">Wikimedia</span><span class="badge lic">CC BY-SA</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover blue"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Ноктюрн</div><div class="track-sub">Автор · 3:08</div><div class="track-tags"><span class="source-badge ov">Openverse</span><span class="badge lic">CC BY</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="small-note">Результаты открытых каталогов появляются через 0,3–1 с после локальных, кэшируются. Без интернета этот блок скрывается с подписью «Показаны только локальные треки».</div>
+        </div>
+        <nav class="bottom-nav">
+          <div class="nav-item"><svg class="icon"><use href="#i-home"/></svg>Главная</div>
+          <div class="nav-item on"><svg class="icon"><use href="#i-library"/></svg>Библиотека</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-collections"/></svg>Коллекции</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-discovery"/></svg>Discovery</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-download"/></svg>Загрузки</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-settings"/></svg>Настройки</div>
+        </nav>
+      </div></div>
+      <p class="mock-caption"><b>Главное:</b> ничего не нужно переключать вручную. Локальные результаты всегда сверху, открытые каталоги — ниже, с источником, лицензией, кнопками «Слушать» и «Скачать».</p>
+    </div>
+
+    <!-- Sources filter sheet -->
+    <div class="mock">
+      <div class="mock-label"><b>Источники</b><span class="tag">шиток фильтров</span></div>
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content" style="filter:blur(.5px);opacity:.5">
+          <div class="topbar"><div><div class="date">Поиск по всем источникам</div><h2 class="hello">Поиск</h2></div></div>
+          <div class="search active"><svg class="icon"><use href="#i-search"/></svg>Чайковский</div>
+          <div class="track-row"><div class="cover"><span>Ч</span></div><div class="track-meta"><div class="track-title">Вальс цветов</div><div class="track-sub">П. И. Чайковский · 3:45</div></div></div>
+        </div>
+        <div class="sheet-scrim"></div>
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <h4>Открытые источники</h4>
+          <p>Включите каталоги для встроенного поиска. Ключи не нужны для Internet Archive и Wikimedia Commons; для Jamendo и Openverse — бесплатная регистрация (напомню позже).</p>
+          <div class="sheet-label">Каталоги</div>
+          <div class="opt-row on"><span><b>Internet Archive</b><br><small>Русские коллекции, классика, LibriVox</small></span><div class="radio"></div></div>
+          <div class="opt-row on"><span><b>Wikimedia Commons</b><br><small>Классика и народная музыка, CC/PD</small></span><div class="radio"></div></div>
+          <div class="opt-row"><span><b>Jamendo</b> <small>· нужен бесплатный client_id</small><br><small>Современная музыка, #russian</small></span><div class="radio"></div></div>
+          <div class="opt-row"><span><b>Openverse</b> <small>· бесплатный ключ</small><br><small>Агрегатор CC-аудио, фильтр по языку</small></span><div class="radio"></div></div>
+          <div class="sheet-label">Поведение</div>
+          <div class="opt-row on"><span>Искать автоматически при вводе</span><div class="switch on"></div></div>
+          <div class="opt-row on"><span>Скачивать только по Wi-Fi</span><div class="switch on"></div></div>
+          <div class="primary-btn">Применить</div>
+        </div>
+      </div></div>
+      <p class="mock-caption"><b>Источники:</b> в первой версии — Internet Archive и Wikimedia Commons без ключей; затем подключим Jamendo и Openverse после бесплатной регистрации.</p>
+    </div>
+  </div>
+
+  <div class="sources">
+    <div class="source-card">
+      <h4>Internet Archive <span>№1 · без ключа</span></h4>
+      <div class="meta"><span class="badge lic">Public Domain</span><span class="badge lic">CC</span><span class="badge">API без ключа</span><span class="badge">Русский контент</span></div>
+      Огромный каталог: советские и российские записи, классика, джаз, радиоспектакли и аудиокниги LibriVox. Лицензии разные — фильтруем по метаданным и показываем лицензию в карточке.
+    </div>
+    <div class="source-card">
+      <h4>Wikimedia Commons <span>№2 · без ключа</span></h4>
+      <div class="meta"><span class="badge lic">CC BY-SA</span><span class="badge lic">Public Domain</span><span class="badge">API без ключа</span><span class="badge">Русский контент</span></div>
+      Классика, народная музыка, записи российских оркестров; прозрачные лицензии и авторство. Хорошо подходит для классики и аудиокниг.
+    </div>
+    <div class="source-card">
+      <h4>Jamendo <span>№3 · бесплатный ключ</span></h4>
+      <div class="meta"><span class="badge lic">CC</span><span class="badge">client_id</span><span class="badge">Русский контент</span><span class="badge">Прямое скачивание</span></div>
+      Современная независимая музыка, есть сообщество #russian. Удобный API и явные лицензии; после вашего подтверждения зарегистрируем бесплатный ключ.
+    </div>
+    <div class="source-card">
+      <h4>Openverse <span>№4 · бесплатный ключ</span></h4>
+      <div class="meta"><span class="badge lic">CC</span><span class="badge">API</span><span class="badge">Агрегатор</span><span class="badge">Фильтр языка</span></div>
+      Ищет по нескольким открытым каталогам сразу, включая Wikimedia и другие CC-коллекции; можно фильтровать по языку и лицензии. Нужна бесплатная регистрация для стабильных лимитов.
+    </div>
+  </div>
+  <div class="notes-grid">
+    <div class="note good"><span class="title">Почему эти 4</span>Internet Archive и Wikimedia Commons работают без ключей и дают русскоязычный контент; Jamendo даёт современную музыку и прямое скачивание; Openverse — единый поиск по нескольким CC-каталогам. FMA API закрыт, SoundCloud и Bandcamp требуют ключей/нет API — оставим на следующий этап.</div>
+    <div class="note"><span class="title">Русскоязычный приоритет</span>В первую очередь показываем русские подборки и треки с русскими метаданными: Internet Archive (русские коллекции и LibriVox), Jamendo (#russian), Openverse с фильтром языка, Wikimedia Commons (русская классика/фольклор). SoundCloud CC и Bandcamp Free — во вторую очередь, когда появятся ключи/ручной импорт по ссылке.</div>
+    <div class="note"><span class="title">Лицензии и теги</span>При скачивании сохраняем в теги и карточку: источник, автора, лицензию, ссылку на оригинал. Если лицензия требует атрибуции — показываем её перед скачиванием. Это же делает Discovery безопасным и удобным.</div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="section-head">
+    <div class="kicker"><span class="num">02</span><h2>Прослушивание перед скачиванием — выберите вариант</h2></div>
+    <p>Оба варианта дают послушать трек целиком, если источник отдаёт полный поток (иначе — доступный фрагмент). Разница в том, где живёт плеер предпросмотра и что происходит с текущей очередью.</p>
+  </div>
+  <div class="phones">
+    <!-- Variant A main player -->
+    <div class="mock">
+      <div class="mock-label"><b>Вариант A</b><span class="tag">основной плеер</span> «Весь трек в плеере Nova»</div>
+      <div class="phone"><div class="screen screen-tall">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar"><div><div class="date">Поиск по всем источникам</div><h2 class="hello">Чайковский</h2></div><div class="menu-btn"><svg class="icon"><use href="#i-close"/></svg></div></div>
+          <div class="search active"><svg class="icon"><use href="#i-search"/></svg>Чайковский</div>
+          <div class="search-results-label"><span><b>В открытых каталогах</b> · 24</span><span>Предпросмотр</span></div>
+          <div class="track-row" style="border-color:rgba(201,164,92,.5);background:rgba(201,164,92,.05)">
+            <div class="cover red"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Щелкунчик · Марш</div><div class="track-sub">Гос. оркестр · 2:31</div><div class="track-tags"><span class="source-badge ia">Internet Archive</span><span class="badge lic">Public Domain</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-pause"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover green"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Времена года · Апрель</div><div class="track-sub">Камерный оркестр · 4:12</div><div class="track-tags"><span class="source-badge wm">Wikimedia</span><span class="badge lic">CC BY-SA</span></div></div>
+            <div class="track-actions"><span class="icon-btn"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover blue"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Ноктюрн</div><div class="track-sub">Автор · 3:08</div><div class="track-tags"><span class="source-badge ov">Openverse</span><span class="badge lic">CC BY</span></div></div>
+            <div class="track-actions"><span class="icon-btn"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="small-note">Нажатие ▶ запускает весь трек в основном плеере Nova. Текущая очередь сохраняется и вернётся после остановки предпросмотра; эквалайзер и seek работают.</div>
+        </div>
+        <div class="mini-player" style="border-color:rgba(201,164,92,.5);margin-bottom:8px">
+          <div class="cover red"><span>Ч</span></div>
+          <div class="mini-text"><div class="preview-tag">Предпросмотр · полный трек</div><div class="mini-title">Щелкунчик · Марш</div><div class="mini-sub">Internet Archive · 1:02 / 2:31</div></div>
+          <div class="mini-actions"><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span><span class="mini-play"><svg class="icon"><use href="#i-pause"/></svg></span></div>
+          <div class="mini-progress"><i style="width:41%"></i></div>
+        </div>
+        <nav class="bottom-nav">
+          <div class="nav-item"><svg class="icon"><use href="#i-home"/></svg>Главная</div>
+          <div class="nav-item on"><svg class="icon"><use href="#i-library"/></svg>Библиотека</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-collections"/></svg>Коллекции</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-discovery"/></svg>Discovery</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-download"/></svg>Загрузки</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-settings"/></svg>Настройки</div>
+        </nav>
+      </div></div>
+      <p class="mock-caption"><b>Плюсы:</b> привычный плеер, полный трек, seek и эквалайзер. <b>Минус:</b> предпросмотр занимает основной плеер и временно откладывает текущую очередь.</p>
+    </div>
+
+    <!-- Variant B floating mini player -->
+    <div class="mock">
+      <div class="mock-label"><b>Вариант B</b><span class="tag">отдельный мини-плеер</span> не трогает очередь</div>
+      <div class="phone"><div class="screen screen-tall">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content">
+          <div class="topbar"><div><div class="date">Поиск по всем источникам</div><h2 class="hello">Чайковский</h2></div><div class="menu-btn"><svg class="icon"><use href="#i-close"/></svg></div></div>
+          <div class="search active"><svg class="icon"><use href="#i-search"/></svg>Чайковский</div>
+          <div class="search-results-label"><span><b>В открытых каталогах</b> · 24</span><span>Можно листать дальше</span></div>
+          <div class="track-row" style="border-color:rgba(201,164,92,.5);background:rgba(201,164,92,.05)">
+            <div class="cover red"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Щелкунчик · Марш</div><div class="track-sub">Гос. оркестр · 2:31</div><div class="track-tags"><span class="source-badge ia">Internet Archive</span><span class="badge lic">Public Domain</span></div></div>
+            <div class="track-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-pause"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover green"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Времена года · Апрель</div><div class="track-sub">Камерный оркестр · 4:12</div><div class="track-tags"><span class="source-badge wm">Wikimedia</span><span class="badge lic">CC BY-SA</span></div></div>
+            <div class="track-actions"><span class="icon-btn"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover blue"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Ноктюрн</div><div class="track-sub">Автор · 3:08</div><div class="track-tags"><span class="source-badge ov">Openverse</span><span class="badge lic">CC BY</span></div></div>
+            <div class="track-actions"><span class="icon-btn"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Лебединое озеро · Финал</div><div class="track-sub">Оркестр · 5:06</div><div class="track-tags"><span class="source-badge jam">Jamendo</span><span class="badge lic">CC BY</span></div></div>
+            <div class="track-actions"><span class="icon-btn"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+          <div class="track-row">
+            <div class="cover"><span>Ч</span></div>
+            <div class="track-meta"><div class="track-title">Иоланта · Ария</div><div class="track-sub">Солист · 3:22</div><div class="track-tags"><span class="source-badge wm">Wikimedia</span><span class="badge lic">Public Domain</span></div></div>
+            <div class="track-actions"><span class="icon-btn"><svg class="icon"><use href="#i-play"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span></div>
+          </div>
+        </div>
+        <div class="float-preview">
+          <div class="row">
+            <div class="cover red"><span>Ч</span></div>
+            <div class="mini-text"><div class="preview-tag">Мини-плеер предпросмотра</div><div class="mini-title">Щелкунчик · Марш</div><div class="mini-sub">Internet Archive · Public Domain</div></div>
+            <div class="mini-actions"><span class="icon-btn accent"><svg class="icon"><use href="#i-pause"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-download"/></svg></span><span class="icon-btn"><svg class="icon"><use href="#i-close"/></svg></span></div>
+          </div>
+          <div class="seek"><i></i></div>
+          <div class="times"><span>1:02</span><span>2:31</span></div>
+        </div>
+        <div class="mini-player" style="opacity:.45"><div class="cover"><span>М</span></div><div class="mini-text"><div class="mini-title">Мастер и Маргарита</div><div class="mini-sub">На паузе, пока идёт предпросмотр</div></div><div class="mini-actions"><span class="mini-play"><svg class="icon"><use href="#i-play"/></svg></span></div></div>
+        <nav class="bottom-nav">
+          <div class="nav-item"><svg class="icon"><use href="#i-home"/></svg>Главная</div>
+          <div class="nav-item on"><svg class="icon"><use href="#i-library"/></svg>Библиотека</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-collections"/></svg>Коллекции</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-discovery"/></svg>Discovery</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-download"/></svg>Загрузки</div>
+          <div class="nav-item"><svg class="icon"><use href="#i-settings"/></svg>Настройки</div>
+        </nav>
+      </div></div>
+      <p class="mock-caption"><b>Плюсы:</b> можно листать результаты и выбирать дальше, не теряя текущую книгу/плеер; мини-плеер закреплён над списком. <b>Минус:</b> на экране одновременно два плеера.</p>
+    </div>
+
+    <!-- Download sheet -->
+    <div class="mock">
+      <div class="mock-label"><b>Подтверждение скачивания</b> после прослушивания</div>
+      <div class="phone"><div class="screen">
+        <div class="statusbar"><b>12:30</b><span>5G · 100%</span></div>
+        <div class="content" style="filter:blur(.5px);opacity:.5">
+          <div class="topbar"><div><div class="date">Поиск</div><h2 class="hello">Чайковский</h2></div></div>
+          <div class="search active"><svg class="icon"><use href="#i-search"/></svg>Чайковский</div>
+          <div class="track-row"><div class="cover red"><span>Ч</span></div><div class="track-meta"><div class="track-title">Щелкунчик · Марш</div><div class="track-sub">Гос. оркестр · 2:31</div></div></div>
+        </div>
+        <div class="sheet-scrim"></div>
+        <div class="sheet">
+          <div class="sheet-handle"></div>
+          <h4>Скачать трек?</h4>
+          <p>Прослушано: весь трек. Файл будет сохранён в библиотеку Nova, метаданные и лицензия — в теги.</p>
+          <div class="opt-row on"><span><b>MP3 320 kbps</b> · 7,4 МБ <small>· основной вариант</small></span><div class="radio"></div></div>
+          <div class="opt-row"><span><b>OGG Vorbis</b> · 5,1 МБ <small>· если доступен</small></span><div class="radio"></div></div>
+          <div class="sheet-label">Лицензия и автор</div>
+          <div class="opt-row"><span>Public Domain<br><small>Автор: Гос. оркестр · Internet Archive · ссылка на оригинал</small></span></div>
+          <div class="opt-row on"><span>Сохранить в теги: источник, автор, лицензия, ссылка</span><div class="switch on"></div></div>
+          <div class="sheet-label">Папка</div>
+          <div class="opt-row"><span>Nova / Discovery / Internet Archive</span></div>
+          <div class="primary-btn">Скачать · 7,4 МБ</div>
+          <div class="ghost-btn">Отмена</div>
+        </div>
+      </div></div>
+      <p class="mock-caption"><b>Перед скачиванием</b> показываем формат, размер, лицензию и автора. После скачивания трек появляется в библиотеке и в «Музыке», и в Discovery-истории.</p>
+    </div>
+  </div>
+</section>
+</body>
+</html>

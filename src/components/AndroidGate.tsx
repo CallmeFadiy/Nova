@@ -11,16 +11,24 @@ interface Props {
   children: ReactNode;
 }
 
-const MUSIC_PATH = "/storage/emulated/0/Music";
+const DEFAULT_PATHS = [
+  "/storage/emulated/0/Music",
+  "/storage/emulated/0/Audiobooks",
+  "/storage/emulated/0/Аудиокниги",
+  "/storage/emulated/0/Books",
+  "/storage/emulated/0/Книги",
+];
 let defaultFolderPromise: Promise<void> | null = null;
 let notificationsRequested = false;
 
 function ensureDefaultFolder(): Promise<void> {
   if (!defaultFolderPromise) {
-    const { folders, addFolder } = useLibraryStore.getState();
-    defaultFolderPromise = folders.some((folder) => folder.path === MUSIC_PATH)
-      ? Promise.resolve()
-      : addFolder(MUSIC_PATH);
+    const { folders, ensureFolders } = useLibraryStore.getState();
+    const paths = DEFAULT_PATHS.filter(
+      (path) => !folders.some((folder) => folder.path === path),
+    );
+    defaultFolderPromise =
+      paths.length > 0 ? ensureFolders(paths) : Promise.resolve();
   }
   return defaultFolderPromise;
 }

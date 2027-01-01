@@ -3,6 +3,8 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { onBackButtonPress } from "@tauri-apps/api/app";
 import { AddToPlaylistModal } from "./components/AddToPlaylistModal";
 import { AndroidGate } from "./components/AndroidGate";
+import { BookPlayer } from "./components/BookPlayer";
+import { BookTimerHost } from "./components/BookTimerHost";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { CreatePlaylistModal } from "./components/CreatePlaylistModal";
 import { EditAlbumModal } from "./components/EditAlbumModal";
@@ -27,7 +29,11 @@ import {
   isTauri,
   listenScanProgress,
 } from "./lib/tauri";
+import { audioEngine } from "./lib/audio";
 import { isAndroid } from "./lib/platform";
+import { BooksHome } from "./screens/BooksHome";
+import { BooksLibrary } from "./screens/BooksLibrary";
+import { Discovery } from "./screens/Discovery";
 import { Downloads } from "./screens/Downloads";
 import { Favorites } from "./screens/Favorites";
 import { Home } from "./screens/Home";
@@ -37,8 +43,10 @@ import { PlaylistDetail } from "./screens/PlaylistDetail";
 import { Settings } from "./screens/Settings";
 import { Shazam } from "./screens/Shazam";
 import { useDownloadSync } from "./hooks/useDownloadProgress";
+import { useBooksStore } from "./store/books";
 import { useEqStore } from "./store/eq";
 import { useLibraryStore } from "./store/library";
+import { useModeStore } from "./store/mode";
 import { usePlayerStore } from "./store/player";
 import { useSelectionStore } from "./store/selection";
 import { useSettingsStore } from "./store/settings";
@@ -131,6 +139,7 @@ export default function App() {
     (state) => state.resumeOnHeadphones,
   );
   const autoUpdate = useSettingsStore((state) => state.autoUpdate);
+  const mode = useModeStore((state) => state.mode);
 
   const hydrated = useRef(false);
   const autoScanStarted = useRef(false);
@@ -143,6 +152,25 @@ export default function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // The Music / Books switch swaps the player context (separate queue and
+  // history), closes open overlays and resets book-only playback controls
+  // when returning to music.
+  useEffect(() => {
+    if (loading) return;
+    const kind = mode === "books" ? "book" : "music";
+    usePlayerStore.getState().switchKind(kind);
+    const ui = useUiStore.getState();
+    ui.setNowPlayingOpen(false);
+    ui.setBookPlayerOpen(false);
+    if (kind === "music") {
+      useBooksStore.getState().clearTimer();
+      audioEngine.cancelSleepTimer();
+      audioEngine.setSpeed(1);
+    } else {
+      audioEngine.setSpeed(useBooksStore.getState().speed);
+    }
+  }, [mode, loading]);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -245,6 +273,10 @@ export default function App() {
       const update = useUpdateStore.getState();
       if (update.open) {
         update.close();
+        return;
+      }
+      if (ui.bookPlayerOpen) {
+        ui.setBookPlayerOpen(false);
         return;
       }
       if (ui.nowPlayingOpen) {
@@ -384,7 +416,7 @@ export default function App() {
               path="/"
               element={
                 <AndroidGate>
-                  <Home />
+                  {mode === "books" ? <BooksHome /> : <Home />}
                 </AndroidGate>
               }
             />
@@ -392,18 +424,35 @@ export default function App() {
               path="/library"
               element={
                 <AndroidGate>
-                  <Library key="tracks" />
+                  {mode === "books" ? (
+                    <BooksLibrary view="library" />
+                  ) : (
+                    <Library key="tracks" />
+                  )}
+                </AndroidGate>
+              }
+            />
+            <Route
+              path="/collections"
+              element={
+                <AndroidGate>
+                  {mode === "books" ? (
+                    <BooksLibrary view="collections" />
+                  ) : (
+                    <Library
+                      key="collections"
+                      initialTab="albums"
+                      titleOverride="Коллекции"
+                    />
+                  )}
                 </AndroidGate>
               }
             />
             <Route
               path="/albums"
-              element={
-                <AndroidGate>
-                  <Library key="albums" initialTab="albums" />
-                </AndroidGate>
-              }
+              element={<Navigate to="/collections" replace />}
             />
+            <Route path="/discovery" element={<Discovery />} />
             <Route
               path="/folders"
               element={
@@ -448,11 +497,14 @@ export default function App() {
         <MobileNav />
       </div>
 
+      <BookTimerHost />
+
       <TrackActionsModal />
       <AddToPlaylistModal />
       <CreatePlaylistModal />
       <EqualizerPanel />
       <NowPlaying />
+      <BookPlayer />
       <LyricsModal />
       <EditTrackModal />
       <EditAlbumModal />

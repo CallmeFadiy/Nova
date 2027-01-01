@@ -154,6 +154,25 @@ class NovaMobilePlugin(private val activity: Activity) : Plugin(activity) {
     }
 
     @Command
+    fun audioSetSpeed(invoke: Invoke) {
+        audio().setSpeed(invoke.parseArgs(AudioSpeedArgs::class.java).speed)
+        invoke.resolve()
+    }
+
+    @Command
+    fun audioSetSleepTimer(invoke: Invoke) {
+        val args = invoke.parseArgs(AudioSleepArgs::class.java)
+        audio().setSleepTimer(args.remainingMs, args.fadeMs)
+        invoke.resolve()
+    }
+
+    @Command
+    fun audioCancelSleepTimer(invoke: Invoke) {
+        audio().cancelSleepTimer()
+        invoke.resolve()
+    }
+
+    @Command
     fun audioSetEq(invoke: Invoke) {
         val args = invoke.parseArgs(AudioEqArgs::class.java)
         NovaEq.update(args.enabled, args.bands, args.preamp)

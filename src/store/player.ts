@@ -81,15 +81,25 @@ interface PlayerState {
   durationMs: number;
   volume: number;
   muted: boolean;
-  shuffle: boolean;
   repeat: RepeatMode;
   sourceLabel: string;
+  activeKind: "music" | "book";
+  parkedKind: "music" | "book" | null;
+  parkedQueue: number[];
+  parkedOrder: number[];
+  parkedCurrentId: number | null;
+  parkedPositionMs: number;
+  parkedDurationMs: number;
+  parkedSourceLabel: string;
   hydrate: () => void;
+  switchKind: (kind: "music" | "book") => void;
   setContext: (
     trackIds: number[],
     startId: number | null,
     label: string,
     autoplay?: boolean,
+    shuffleOrder?: boolean,
+    startPositionMs?: number,
   ) => void;
   playTrackById: (trackId: number, autoplay?: boolean, positionMs?: number) => void;
   togglePlay: () => void;
@@ -99,12 +109,11 @@ interface PlayerState {
   seek: (positionMs: number) => void;
   setVolume: (value: number) => void;
   toggleMute: () => void;
-  /** Turn shuffle mode on without changing the queued context yet. */
-  enableShuffle: () => void;
-  /** Build a completely new random order, keeping the current track playing. */
+  /**
+   * One-shot shuffle: builds a new random order, jumps to a different track
+   * and starts it. There is no persistent shuffle mode or active button state.
+   */
   reshuffle: () => void;
-  /** Leave shuffle mode and restore the canonical queue order. */
-  disableShuffle: () => void;
   cycleRepeat: () => void;
   playFromOrder: (index: number) => void;
   /** Append tracks to the queue without interrupting playback. Returns added count. */
@@ -125,37 +134,103 @@ export const usePlayerStore = create<PlayerState>()(
       durationMs: 0,
       volume: 0.78,
       muted: false,
-      shuffle: false,
       repeat: "off",
       sourceLabel: "Библиотека",
+      activeKind: "music",
+      parkedKind: null,
+      parkedQueue: [],
+      parkedOrder: [],
+      parkedCurrentId: null,
+      parkedPositionMs: 0,
+      parkedDurationMs: 0,
+      parkedSourceLabel: "Библиотека",
 
       hydrate: () => {
-        const tracks = visibleTracks(useLibraryStore.getState().tracks);
+        const allTracks = useLibraryStore.getState().tracks;
+        const state = get();
+        const kind = state.activeKind;
+        const tracks =
+          kind === "book"
+            ? allTracks.filter((track) => !track.missing && track.mediaType === "book")
+            : visibleTracks(allTracks).filter((track) => track.mediaType !== "book");
         if (tracks.length === 0) {
-          set({ currentId: null, queue: [], order: [], isPlaying: false });
+          set({
+            currentId: null,
+            queue: [],
+            order: [],
+            isPlaying: false,
+            positionMs: 0,
+            durationMs: 0,
+          });
+          return;
+        }
+        const allowed = new Set(tracks.map((track) => track.id));
+        let currentId =
+          state.currentId !== null && allowed.has(state.currentId)
+            ? state.currentId
+            : null;
+        let queue = state.queue.filter((id) => allowed.has(id));
+        let order = state.order.filter((id) => queue.includes(id));
+
+        if (kind === "music") {
+          const alphabetical = [...tracks].sort((a, b) =>
+            a.title.localeCompare(b.title, "ru"),
+          );
+          if (currentId === null) currentId = alphabetical[0]?.id ?? null;
+          if (queue.length === 0) queue = alphabetical.map((track) => track.id);
+          if (order.length === 0) order = [...queue];
+          if (currentId !== null && !order.includes(currentId)) {
+            order = [currentId, ...order];
+          }
+          const track = findTrack(currentId);
+          const saved = Math.min(
+            readPosition(),
+            Math.max(0, (track?.durationMs ?? 0) - 500),
+          );
+          set({
+            queue,
+            order,
+            currentId,
+            positionMs: saved,
+            durationMs: track?.durationMs ?? 0,
+            isPlaying: false,
+          });
+          if (currentId !== null) {
+            syncNativeQueue({
+              order,
+              currentId,
+              positionMs: saved,
+              isPlaying: false,
+              repeat: state.repeat,
+            });
+            void audioEngine.load(
+              track ? audioUrl(track) : "",
+              false,
+              saved,
+              track?.durationMs ?? 0,
+            );
+            audioEngine.setVolume(state.volume);
+            audioEngine.setMuted(state.muted);
+          }
           return;
         }
 
-        const state = get();
-        const alphabetical = [...tracks].sort((a, b) =>
-          a.title.localeCompare(b.title, "ru"),
-        );
-        let currentId = state.currentId;
-        if (currentId === null || !tracks.some((track) => track.id === currentId)) {
-          currentId = alphabetical[0]?.id ?? null;
+        if (currentId !== null) {
+          if (queue.length === 0) {
+            queue = order.length > 0 ? [...order] : [currentId];
+          }
+          if (order.length === 0) {
+            order = [currentId, ...queue.filter((id) => id !== currentId)];
+          }
+          if (!order.includes(currentId)) order = [currentId, ...order];
+        } else {
+          queue = [];
+          order = [];
         }
-
-        let queue = state.queue.filter((id) => tracks.some((track) => track.id === id));
-        if (queue.length === 0) queue = alphabetical.map((track) => track.id);
-
-        let order = state.order.filter((id) => queue.includes(id));
-        if (order.length === 0) order = [...queue];
-        if (currentId !== null && !order.includes(currentId)) {
-          order = [currentId, ...order];
-        }
-
         const track = findTrack(currentId);
-        const saved = Math.min(readPosition(), Math.max(0, (track?.durationMs ?? 0) - 500));
+        const saved = track
+          ? Math.max(0, Math.min(state.positionMs, track.durationMs))
+          : 0;
         set({
           queue,
           order,
@@ -164,7 +239,7 @@ export const usePlayerStore = create<PlayerState>()(
           durationMs: track?.durationMs ?? 0,
           isPlaying: false,
         });
-        if (currentId !== null) {
+        if (currentId !== null && track) {
           syncNativeQueue({
             order,
             currentId,
@@ -172,18 +247,105 @@ export const usePlayerStore = create<PlayerState>()(
             isPlaying: false,
             repeat: state.repeat,
           });
-          void audioEngine.load(
-            track ? audioUrl(track) : "",
-            false,
-            saved,
-            track?.durationMs ?? 0,
-          );
           audioEngine.setVolume(state.volume);
           audioEngine.setMuted(state.muted);
+          void audioEngine.load(audioUrl(track), false, saved, track.durationMs);
         }
       },
 
-      setContext: (trackIds, startId, label, autoplay = true) => {
+      switchKind: (nextKind) => {
+        const state = get();
+        if (state.activeKind === nextKind) return;
+        audioEngine.pause();
+        if (state.activeKind === "music") persistPosition(state.positionMs);
+        const hasParked =
+          state.parkedKind === nextKind && state.parkedCurrentId !== null;
+        const target = hasParked
+          ? {
+              queue: state.parkedQueue,
+              order: state.parkedOrder,
+              currentId: state.parkedCurrentId,
+              positionMs: state.parkedPositionMs,
+              durationMs: state.parkedDurationMs,
+              sourceLabel: state.parkedSourceLabel,
+            }
+          : {
+              queue: [] as number[],
+              order: [] as number[],
+              currentId: null as number | null,
+              positionMs: 0,
+              durationMs: 0,
+              sourceLabel: nextKind === "book" ? "Книга" : "Библиотека",
+            };
+        let targetQueue = target.queue;
+        let targetOrder = target.order;
+        if (target.currentId !== null) {
+          if (targetQueue.length === 0) {
+            targetQueue = targetOrder.length > 0 ? [...targetOrder] : [target.currentId];
+          }
+          if (targetOrder.length === 0) {
+            targetOrder = [
+              target.currentId,
+              ...targetQueue.filter((id) => id !== target.currentId),
+            ];
+          } else if (!targetOrder.includes(target.currentId)) {
+            targetOrder = [target.currentId, ...targetOrder];
+          }
+        }
+        set({
+          activeKind: nextKind,
+          queue: targetQueue,
+          order: targetOrder,
+          currentId: target.currentId,
+          positionMs: target.positionMs,
+          durationMs: target.durationMs,
+          sourceLabel: target.sourceLabel,
+          isPlaying: false,
+          parkedKind: state.activeKind,
+          parkedQueue: state.queue,
+          parkedOrder: state.order,
+          parkedCurrentId: state.currentId,
+          parkedPositionMs: state.positionMs,
+          parkedDurationMs: state.durationMs,
+          parkedSourceLabel: state.sourceLabel,
+        });
+        const track = findTrack(target.currentId);
+        if (target.currentId !== null && track) {
+          syncNativeQueue({
+            order: targetOrder,
+            currentId: target.currentId,
+            positionMs: target.positionMs,
+            isPlaying: false,
+            repeat: state.repeat,
+          });
+          audioEngine.setVolume(state.volume);
+          audioEngine.setMuted(state.muted);
+          void audioEngine.load(
+            audioUrl(track),
+            false,
+            target.positionMs,
+            track.durationMs,
+          );
+        } else {
+          syncNativeQueue({
+            order: [],
+            currentId: null,
+            positionMs: 0,
+            isPlaying: false,
+            repeat: state.repeat,
+          });
+          audioEngine.unload();
+        }
+      },
+
+      setContext: (
+        trackIds,
+        startId,
+        label,
+        autoplay = true,
+        shuffleOrder = false,
+        startPositionMs = 0,
+      ) => {
         const allTracks = useLibraryStore.getState().tracks;
         const unique = [...new Set(trackIds)].filter((id) =>
           allTracks.some((track) => track.id === id && !track.missing),
@@ -192,7 +354,7 @@ export const usePlayerStore = create<PlayerState>()(
 
         const start =
           startId !== null && unique.includes(startId) ? startId : unique[0];
-        const order = get().shuffle
+        const order = shuffleOrder
           ? [start, ...shuffleArray(unique.filter((id) => id !== start))]
           : [...unique];
 
@@ -201,12 +363,12 @@ export const usePlayerStore = create<PlayerState>()(
           order,
           currentId: start,
           sourceLabel: label,
-          positionMs: 0,
+          positionMs: startPositionMs,
           durationMs: findTrack(start)?.durationMs ?? 0,
           isPlaying: false,
         });
-        persistPosition(0);
-        get().playTrackById(start, autoplay, 0);
+        persistPosition(startPositionMs);
+        get().playTrackById(start, autoplay, startPositionMs);
       },
 
       playTrackById: (trackId, autoplay = true, positionMs = 0) => {
@@ -238,6 +400,7 @@ export const usePlayerStore = create<PlayerState>()(
       togglePlay: () => {
         const state = get();
         if (state.currentId === null) {
+          if (state.activeKind === "book") return;
           const tracks = visibleTracks(useLibraryStore.getState().tracks);
           if (tracks.length === 0) return;
           const sorted = [...tracks].sort((a, b) => b.addedAt - a.addedAt);
@@ -352,12 +515,8 @@ export const usePlayerStore = create<PlayerState>()(
         set({ muted });
       },
 
-      enableShuffle: () => {
-        if (!get().shuffle) set({ shuffle: true });
-      },
-
       reshuffle: () => {
-        const { queue } = get();
+        const { queue, currentId } = get();
         if (queue.length === 0) return;
         const previous = get().order;
         let order = shuffleArray(queue);
@@ -369,29 +528,16 @@ export const usePlayerStore = create<PlayerState>()(
         ) {
           order = [...order.slice(1), order[0]];
         }
-        set({ shuffle: true, order });
-        const state = get();
-        syncNativeQueue({
-          order,
-          currentId: state.currentId,
-          positionMs: state.positionMs,
-          isPlaying: state.isPlaying,
-          repeat: state.repeat,
-        });
-      },
-
-      disableShuffle: () => {
-        const { queue } = get();
-        const order = [...queue];
-        set({ shuffle: false, order });
-        const state = get();
-        syncNativeQueue({
-          order,
-          currentId: state.currentId,
-          positionMs: state.positionMs,
-          isPlaying: state.isPlaying,
-          repeat: state.repeat,
-        });
+        set({ order });
+        let nextId = queue[0];
+        if (queue.length > 1) {
+          const candidates = queue.filter((id) => id !== currentId);
+          const pool = candidates.length > 0 ? candidates : queue;
+          nextId = pool[Math.floor(Math.random() * pool.length)] ?? queue[0];
+        }
+        if (nextId !== undefined) {
+          get().playTrackById(nextId, true, 0);
+        }
       },
 
       enqueue: (trackIds) => {
@@ -566,11 +712,19 @@ export const usePlayerStore = create<PlayerState>()(
         queue: state.queue,
         order: state.order,
         currentId: state.currentId,
+        positionMs: state.positionMs,
         volume: state.volume,
         muted: state.muted,
-        shuffle: state.shuffle,
         repeat: state.repeat,
         sourceLabel: state.sourceLabel,
+        activeKind: state.activeKind,
+        parkedKind: state.parkedKind,
+        parkedQueue: state.parkedQueue,
+        parkedOrder: state.parkedOrder,
+        parkedCurrentId: state.parkedCurrentId,
+        parkedPositionMs: state.parkedPositionMs,
+        parkedDurationMs: state.parkedDurationMs,
+        parkedSourceLabel: state.parkedSourceLabel,
       }),
     },
   ),

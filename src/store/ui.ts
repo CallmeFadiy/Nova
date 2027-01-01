@@ -50,6 +50,7 @@ interface UiState {
   createPlaylistOpen: boolean;
   equalizerOpen: boolean;
   nowPlayingOpen: boolean;
+  bookPlayerOpen: boolean;
   lyricsTrackId: number | null;
   queueOpen: boolean;
   mobileNavOpen: boolean;
@@ -67,6 +68,7 @@ interface UiState {
   setCreatePlaylistOpen: (open: boolean) => void;
   setEqualizerOpen: (open: boolean) => void;
   setNowPlayingOpen: (open: boolean) => void;
+  setBookPlayerOpen: (open: boolean) => void;
   openLyrics: (trackId: number | null) => void;
   setQueueOpen: (open: boolean) => void;
   setMobileNavOpen: (open: boolean) => void;
@@ -86,6 +88,7 @@ export const useUiStore = create<UiState>((set) => ({
   createPlaylistOpen: false,
   equalizerOpen: false,
   nowPlayingOpen: false,
+  bookPlayerOpen: false,
   lyricsTrackId: null,
   queueOpen: !isAndroid,
   mobileNavOpen: false,
@@ -128,6 +131,7 @@ export const useUiStore = create<UiState>((set) => ({
   setCreatePlaylistOpen: (open) => set({ createPlaylistOpen: open }),
   setEqualizerOpen: (open) => set({ equalizerOpen: open }),
   setNowPlayingOpen: (open) => set({ nowPlayingOpen: open }),
+  setBookPlayerOpen: (open) => set({ bookPlayerOpen: open }),
   openLyrics: (trackId) => set({ lyricsTrackId: trackId }),
   setQueueOpen: (open) => set({ queueOpen: open }),
   setMobileNavOpen: (open) => set({ mobileNavOpen: open }),

@@ -40,6 +40,10 @@ class AudioEngine {
   private demoTimer: number | null = null;
   private demoPosition = 0;
   private demoDuration = 0;
+  private speed = 1;
+  private sleepTimer: number | null = null;
+  private sleepFadeTimer: number | null = null;
+  private sleepRestoreVolume: number | null = null;
   private nativeTimer: number | null = null;
   private nativeLoaded = false;
   private nativeCurrentIndex = -1;
@@ -168,6 +172,11 @@ class AudioEngine {
 
     this.audio.src = src;
     this.audio.load();
+    try {
+      this.audio.playbackRate = this.speed;
+    } catch {
+      // ignore unsupported playbackRate
+    }
 
     if (startMs > 0) {
       await new Promise<void>((resolve) => {
@@ -290,6 +299,75 @@ class AudioEngine {
       return;
     }
     this.audio.muted = muted;
+  }
+
+  setSpeed(value: number): void {
+    const speed = Math.max(0.5, Math.min(2, value));
+    this.speed = speed;
+    if (isAndroid) {
+      void api.androidAudioSetSpeed(speed);
+      return;
+    }
+    try {
+      this.audio.playbackRate = speed;
+    } catch {
+      // ignore unsupported playbackRate
+    }
+  }
+
+  setSleepTimer(remainingMs: number, fadeMs: number): void {
+    this.cancelSleepTimer();
+    const total = Math.max(0, remainingMs);
+    const fade = Math.max(0, Math.min(fadeMs, total));
+    if (isAndroid) {
+      void api.androidAudioSetSleepTimer(total, fade);
+      return;
+    }
+    const baseVolume = this.audio.volume;
+    this.sleepRestoreVolume = baseVolume;
+    const startedAt = Date.now();
+    const finish = () => {
+      this.sleepTimer = null;
+      if (this.sleepFadeTimer !== null) {
+        window.clearInterval(this.sleepFadeTimer);
+        this.sleepFadeTimer = null;
+      }
+      this.pause();
+      this.audio.volume = baseVolume;
+      this.sleepRestoreVolume = null;
+    };
+    if (fade > 0) {
+      this.sleepFadeTimer = window.setInterval(() => {
+        const elapsed = Date.now() - startedAt;
+        const remaining = total - elapsed;
+        if (remaining <= 0 || this.sleepTimer === null) return;
+        this.audio.volume = baseVolume * Math.max(0, Math.min(1, remaining / fade));
+      }, 100);
+    }
+    if (total === 0) {
+      finish();
+      return;
+    }
+    this.sleepTimer = window.setTimeout(finish, total);
+  }
+
+  cancelSleepTimer(): void {
+    if (isAndroid) {
+      void api.androidAudioCancelSleepTimer();
+      return;
+    }
+    if (this.sleepTimer !== null) {
+      window.clearTimeout(this.sleepTimer);
+      this.sleepTimer = null;
+    }
+    if (this.sleepFadeTimer !== null) {
+      window.clearInterval(this.sleepFadeTimer);
+      this.sleepFadeTimer = null;
+    }
+    if (this.sleepRestoreVolume !== null) {
+      this.audio.volume = this.sleepRestoreVolume;
+      this.sleepRestoreVolume = null;
+    }
   }
 
   setEq(eq: EqSettings): void {

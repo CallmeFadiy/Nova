@@ -1,7 +1,8 @@
 use crate::models::{
-    DeleteTracksResult, DownloadHistoryItem, DownloadQueueRow, DownloadQueueState, DownloadResult,
-    DownloadTask, Folder, ImportPlaylist, LyricsFile, LyricsResult, MediaCandidate, Playlist,
-    RecognitionResult, ScanResult, Snapshot, TagEncodingIssue, TagEncodingResult, Track, TrackHash,
+    Chapter, DeleteTracksResult, DownloadHistoryItem, DownloadQueueRow, DownloadQueueState,
+    DownloadResult, DownloadTask, Folder, ImportPlaylist, LyricsFile, LyricsResult, MediaCandidate,
+    Playlist, RecognitionResult, ScanResult, Snapshot, TagEncodingIssue, TagEncodingResult, Track,
+    TrackHash,
 };
 use crate::text_encoding::repair_mojibake;
 use crate::{lyrics, media, recognition, scanner, AppState};
@@ -35,7 +36,9 @@ fn read_tracks(conn: &Connection) -> rusqlite::Result<Vec<Track>> {
             (f.track_id IS NOT NULL) AS favorite,
             t.missing,
             t.group_key_override,
-            t.group_name_override
+            t.group_name_override,
+            t.media_type,
+            t.chapters_json
         FROM tracks t
         LEFT JOIN favorites f ON f.track_id = t.id
         ORDER BY t.added_at DESC, t.title COLLATE NOCASE
@@ -43,6 +46,10 @@ fn read_tracks(conn: &Connection) -> rusqlite::Result<Vec<Track>> {
     )?;
 
     let rows = stmt.query_map([], |row| {
+        let chapters_json: Option<String> = row.get(22)?;
+        let chapters: Vec<Chapter> = chapters_json
+            .and_then(|value| serde_json::from_str(&value).ok())
+            .unwrap_or_default();
         Ok(Track {
             id: row.get(0)?,
             path: row.get(1)?,
@@ -65,6 +72,8 @@ fn read_tracks(conn: &Connection) -> rusqlite::Result<Vec<Track>> {
             missing: row.get::<_, i64>(18)? != 0,
             group_key_override: row.get(19)?,
             group_name_override: row.get(20)?,
+            media_type: row.get::<_, Option<String>>(21)?.unwrap_or_else(|| "music".to_string()),
+            chapters,
         })
     })?;
 
@@ -622,6 +631,66 @@ pub fn android_audio_set_repeat(app: AppHandle, mode: String) -> Result<(), Stri
 }
 
 #[tauri::command]
+pub fn android_audio_set_speed(app: AppHandle, speed: f64) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(Serialize)]
+        struct Payload {
+            speed: f64,
+        }
+        let _: serde_json::Value = run_mobile_command(&app, "audioSetSpeed", Payload { speed })?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, speed);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn android_audio_set_sleep_timer(
+    app: AppHandle,
+    remaining_ms: i64,
+    fade_ms: i64,
+) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        #[derive(Serialize)]
+        #[serde(rename_all = "camelCase")]
+        struct Payload {
+            remaining_ms: i64,
+            fade_ms: i64,
+        }
+        let _: serde_json::Value = run_mobile_command(
+            &app,
+            "audioSetSleepTimer",
+            Payload {
+                remaining_ms,
+                fade_ms,
+            },
+        )?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, remaining_ms, fade_ms);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn android_audio_cancel_sleep_timer(app: AppHandle) -> Result<(), String> {
+    #[cfg(target_os = "android")]
+    {
+        let _: serde_json::Value = run_mobile_command(&app, "audioCancelSleepTimer", ())?;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub fn android_audio_set_eq(
     app: AppHandle,
     enabled: bool,
@@ -1160,6 +1229,34 @@ pub fn add_folder(
     let _ = app
         .asset_protocol_scope()
         .allow_directory(&normalized, true);
+    snapshot(&conn)
+}
+
+#[tauri::command]
+pub fn ensure_folders(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<Snapshot, String> {
+    let conn = state.db.lock().map_err(|e| e.to_string())?;
+    for path in paths {
+        let source = PathBuf::from(path.trim());
+        if !source.is_dir() {
+            continue;
+        }
+        let normalized = dunce::canonicalize(&source).unwrap_or(source);
+        conn.execute(
+            "INSERT OR IGNORE INTO folders (path, recursive, added_at) VALUES (?1, 1, ?2)",
+            params![
+                normalized.to_string_lossy().to_string(),
+                crate::db::now_secs()
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+        let _ = app
+            .asset_protocol_scope()
+            .allow_directory(&normalized, true);
+    }
     snapshot(&conn)
 }
 

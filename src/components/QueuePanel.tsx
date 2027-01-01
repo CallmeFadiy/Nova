@@ -9,11 +9,10 @@ export function QueuePanel() {
   const tracks = useLibraryStore((state) => state.tracks);
   const order = usePlayerStore((state) => state.order);
   const currentId = usePlayerStore((state) => state.currentId);
-  const shuffle = usePlayerStore((state) => state.shuffle);
+  const activeKind = usePlayerStore((state) => state.activeKind);
   const sourceLabel = usePlayerStore((state) => state.sourceLabel);
   const playFromOrder = usePlayerStore((state) => state.playFromOrder);
   const reshuffle = usePlayerStore((state) => state.reshuffle);
-  const disableShuffle = usePlayerStore((state) => state.disableShuffle);
   const clearQueue = usePlayerStore((state) => state.clearQueue);
   const queueOpen = useUiStore((state) => state.queueOpen);
   const setQueueOpen = useUiStore((state) => state.setQueueOpen);
@@ -55,14 +54,16 @@ export function QueuePanel() {
             </p>
           </div>
           <div className="queue-head-actions">
-            <button
-              className={`icon-button${shuffle ? " is-active" : ""}`}
-              onClick={reshuffle}
-              title="Перемешать заново"
-              aria-label="Перемешать заново"
-            >
-              <Shuffle size={15} />
-            </button>
+            {activeKind === "music" ? (
+              <button
+                className="icon-button"
+                onClick={reshuffle}
+                title="Перемешать заново"
+                aria-label="Перемешать заново"
+              >
+                <Shuffle size={15} />
+              </button>
+            ) : null}
             <button
               className="icon-button queue-close"
               onClick={() => setQueueOpen(false)}
@@ -72,18 +73,6 @@ export function QueuePanel() {
             </button>
           </div>
         </div>
-
-        {shuffle ? (
-          <button
-            className="shuffle-off-chip queue-shuffle-chip"
-            onClick={disableShuffle}
-            aria-label="Выключить перемешивание"
-          >
-            <Shuffle size={12} />
-            Перемешано · выкл.
-            <span className="shuffle-off-x">×</span>
-          </button>
-        ) : null}
 
         {items.length === 0 ? (
           <div className="queue-empty">
@@ -133,10 +122,12 @@ export function QueuePanel() {
         <div className="queue-foot">
           <span>{formatMinutes(totalDuration)}</span>
           <div className="queue-foot-actions">
-            <button className="ghost-button" onClick={reshuffle}>
-              <Shuffle size={13} />
-              Перемешать заново
-            </button>
+            {activeKind === "music" ? (
+              <button className="ghost-button" onClick={reshuffle}>
+                <Shuffle size={13} />
+                Перемешать заново
+              </button>
+            ) : null}
             <button
               className="icon-button"
               onClick={clearQueue}

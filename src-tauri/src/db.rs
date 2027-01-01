@@ -49,7 +49,9 @@ CREATE TABLE IF NOT EXISTS tracks (
     mtime INTEGER NOT NULL DEFAULT 0,
     added_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
-    missing INTEGER NOT NULL DEFAULT 0
+    missing INTEGER NOT NULL DEFAULT 0,
+    media_type TEXT NOT NULL DEFAULT 'music',
+    chapters_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS favorites (
@@ -183,6 +185,15 @@ fn ensure_track_columns(conn: &Connection) -> rusqlite::Result<()> {
             "ALTER TABLE tracks ADD COLUMN group_name_override TEXT",
             [],
         )?;
+    }
+    if !columns.iter().any(|column| column == "media_type") {
+        conn.execute(
+            "ALTER TABLE tracks ADD COLUMN media_type TEXT NOT NULL DEFAULT 'music'",
+            [],
+        )?;
+    }
+    if !columns.iter().any(|column| column == "chapters_json") {
+        conn.execute("ALTER TABLE tracks ADD COLUMN chapters_json TEXT", [])?;
     }
     Ok(())
 }
